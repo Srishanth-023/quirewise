@@ -5,57 +5,38 @@
   import { files } from '../../stores/files.svelte';
   import { jobs } from '../../stores/jobs.svelte';
   import { tools, toolName } from '../../stores/tools.svelte';
-  import { runsWithoutFiles } from '../../forms/toolForms';
-  import { toolOptions } from '../../stores/options.svelte';
 
   interface Props {
     oncancel: () => void;
+    onfind: () => void;
+    canRun: boolean;
   }
 
-  let { oncancel }: Props = $props();
-
+  let { oncancel, onfind, canRun }: Props = $props();
   const tool = $derived(tools.selected);
-  /** A tool may need no files, such as printing a web address. */
-  const noFiles = (): boolean => {
-    void toolOptions.edits;
-    return tool ? runsWithoutFiles(tool.id, toolOptions.values(tool)) : false;
-  };
-  const canRun = (): boolean => !!tool && (files.entries.length > 0 || noFiles());
-  /** Read out by screen readers when a job ends, since the list changes without moving focus. */
-  const announcement = $derived.by(() => {
-    if (jobs.running || !jobs.status || jobs.status === 'running') return '';
-    const done = files.entries.filter((e) => e.status === 'done').length;
-    return t('queue.finished', { done, failed: files.entries.filter((e) => e.status !== 'done').length });
-  });
-  const hint = $derived(files.entries.length === 0 ? t('queue.noFiles') : tool ? '' : t('queue.noTool'));
 </script>
 
 <div class="bar">
   {#if jobs.running}
-    <Button onclick={oncancel}><Icon name="stop" /> {t('queue.cancel')}</Button>
-  {:else}
-    <Button
-      variant="primary"
-      disabled={!canRun()}
-      onclick={() => tool && void jobs.run(tool)}
-    >
-      <Icon name="play" />
-      {#if tool}
-        {#if files.entries.length === 0}
-          {t('queue.runAddress', { tool: toolName(tool) })}
-        {:else}
-          {t('queue.run', { tool: toolName(tool), count: files.entries.length })}
-        {/if}
-      {:else}
-        {t('queue.noTool')}
-      {/if}
+    <Button onclick={oncancel} disabled={jobs.current === null || jobs.cancelling}>
+      <Icon name="stop" /> {t(jobs.cancelling ? 'activity.cancelling' : 'queue.cancel')}
     </Button>
+  {:else}
+    {#if tool}
+      <Button variant="primary" disabled={!canRun} onclick={() => void jobs.run(tool)}>
+        <Icon name="play" />
+        {files.entries.length === 0
+          ? t('queue.runAddress', { tool: toolName(tool) })
+          : t('queue.run', { tool: toolName(tool), count: files.entries.length })}
+      </Button>
+    {:else}
+      <Button variant="primary" onclick={onfind}><Icon name="magnifying-glass" /> {t('queue.findTool')}</Button>
+      <span class="hint">{t('queue.noTool')}</span>
+    {/if}
     {#if jobs.hasFailures}
-      <Button onclick={() => void jobs.retryFailed()}><Icon name="arrow-clockwise" /> {t('queue.retry')}</Button>
+      <Button onclick={() => void jobs.retryFailed()} disabled={files.adding}><Icon name="arrow-clockwise" /> {t('queue.retry')}</Button>
     {/if}
   {/if}
-  {#if hint && !tool}<span class="hint">{hint}</span>{/if}
-  <p class="sr" role="status">{announcement}</p>
 </div>
 
 <style>
@@ -65,15 +46,5 @@
     gap: var(--space-3);
     flex-wrap: wrap;
   }
-  .hint {
-    color: var(--text-muted);
-  }
-  .sr {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    margin: 0;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
+  .hint { color: var(--text-muted); }
 </style>

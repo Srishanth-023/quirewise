@@ -22,12 +22,12 @@
   }
 </script>
 
-<section aria-labelledby="settings-title">
-  <h1 id="settings-title">{t('settings.title')}</h1>
-  {#if settings.value}
+<h1 id="settings-title">{t('settings.title')}</h1>
+{#if settings.value}
+  <section class="preferences" aria-labelledby="settings-title">
     <div class="field">
       <label for="theme">{t('settings.theme')}</label>
-      <select id="theme" value={settings.value.theme ?? 'system'} onchange={onTheme}>
+      <select id="theme" value={settings.value.theme ?? 'light'} onchange={onTheme}>
         {#each themes as theme (theme)}
           <option value={theme}>{themeLabel[theme]}</option>
         {/each}
@@ -40,18 +40,26 @@
       </label>
       <p class="help">{t('settings.recentHelp')}</p>
     </div>
-  {/if}
-</section>
+  </section>
+{/if}
 
 <Explorer />
 
 <Components />
 
 <style>
+  .preferences {
+    max-width: 70ch;
+    padding: var(--space-5);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-panel);
+    background: var(--surface);
+  }
   .field {
     margin-bottom: var(--space-5);
     max-width: 60ch;
   }
+  .field:last-child { margin-bottom: 0; }
   label {
     display: block;
     margin-bottom: var(--space-2);

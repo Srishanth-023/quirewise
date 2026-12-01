@@ -73,6 +73,41 @@ describe('scanning', () => {
     expect((screen.getByRole('button', { name: 'Scan with a scanner' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it('regression_camera_keeps_the_session_open_for_multiple_pages', async () => {
+    const stop = vi.fn();
+    const original = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices');
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [{ stop }] }) },
+    });
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+    const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    const image = vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,dGVzdA==');
+    ipc.saveCapture.mockResolvedValueOnce('C:\\scan-1.png').mockResolvedValueOnce('C:\\scan-2.png');
+    try {
+      render(View);
+      await fireEvent.click(screen.getByRole('button', { name: 'Use the camera' }));
+      const capture = await screen.findByRole<HTMLButtonElement>('button', { name: 'Take picture' });
+      await waitFor(() => expect(capture.disabled).toBe(false));
+      await fireEvent.click(capture);
+      await screen.findByText('1 picture taken');
+      await fireEvent.click(capture);
+      await screen.findByText('2 pictures taken');
+      expect(files.entries).toHaveLength(0);
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+      await waitFor(() => {
+        expect(files.entries.map((entry) => entry.name)).toEqual(['scan-1.png', 'scan-2.png']);
+        expect(tools.current).toBe('scan-to-pdf');
+      });
+      expect(stop).toHaveBeenCalledOnce();
+    } finally {
+      if (original) Object.defineProperty(navigator, 'mediaDevices', original);
+      else Reflect.deleteProperty(navigator, 'mediaDevices');
+      for (const mock of [play, context, image]) mock.mockRestore();
+    }
+  });
+
   it('shows nothing when the tool is not offered', async () => {
     tools.items = [];
     render(View);

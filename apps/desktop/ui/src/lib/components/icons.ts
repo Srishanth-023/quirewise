@@ -30,9 +30,29 @@ import stop from '@phosphor-icons/core/assets/regular/stop.svg?raw';
 import trash from '@phosphor-icons/core/assets/regular/trash.svg?raw';
 import warning from '@phosphor-icons/core/assets/regular/warning.svg?raw';
 import x from '@phosphor-icons/core/assets/regular/x.svg?raw';
+import camera from '@phosphor-icons/core/assets/regular/camera.svg?raw';
+import caretDown from '@phosphor-icons/core/assets/regular/caret-down.svg?raw';
+import caretRight from '@phosphor-icons/core/assets/regular/caret-right.svg?raw';
+import clockCounterClockwise from '@phosphor-icons/core/assets/regular/clock-counter-clockwise.svg?raw';
+import cornersIn from '@phosphor-icons/core/assets/regular/corners-in.svg?raw';
+import flowArrow from '@phosphor-icons/core/assets/regular/flow-arrow.svg?raw';
+import list from '@phosphor-icons/core/assets/regular/list.svg?raw';
+import scan from '@phosphor-icons/core/assets/regular/scan.svg?raw';
+import scissors from '@phosphor-icons/core/assets/regular/scissors.svg?raw';
+import slidersHorizontal from '@phosphor-icons/core/assets/regular/sliders-horizontal.svg?raw';
 
 /** Phosphor Regular icons used by the app, imported one by one so unused icons are tree-shaken. */
 export const icons = {
+  camera,
+  'caret-down': caretDown,
+  'caret-right': caretRight,
+  'clock-counter-clockwise': clockCounterClockwise,
+  'corners-in': cornersIn,
+  'flow-arrow': flowArrow,
+  list,
+  scan,
+  scissors,
+  'sliders-horizontal': slidersHorizontal,
   plus,
   'file-plus': filePlus,
   copy,

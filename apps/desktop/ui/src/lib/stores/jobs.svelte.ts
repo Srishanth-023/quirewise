@@ -14,28 +14,38 @@ import { toasts } from './toasts.svelte';
 class Jobs {
   current = $state<number | null>(null);
   running = $state(false);
+  cancelling = $state(false);
+  startFailed = $state(false);
   status = $state<JobStatus | null>(null);
   /** Result files of the last finished job, for the completion panel. */
   results = $state<OutputArtifact[]>([]);
   #unitFiles: number[][] = [];
   /** Results of runs that had no file to attach them to, such as a printed web address. */
   #extra: OutputArtifact[] = [];
-  #unlisten: UnlistenFn | undefined;
+  #listener: Promise<UnlistenFn> | undefined;
+  #earlyEvents: BatchEvent[] | null = null;
 
   /** Starts listening for batch events. Safe to call more than once. */
   async listen(): Promise<void> {
-    this.#unlisten ??= await onBatchEvent((event) => this.#apply(event));
+    this.#listener ??= onBatchEvent((event) => {
+      if (this.#earlyEvents) this.#earlyEvents.push(event);
+      else this.#apply(event);
+    }).catch((error: unknown) => {
+      this.#listener = undefined;
+      throw error;
+    });
+    await this.#listener;
   }
 
   stop(): void {
-    this.#unlisten?.();
-    this.#unlisten = undefined;
+    void this.#listener?.then((unlisten) => unlisten(), () => undefined);
+    this.#listener = undefined;
   }
 
   /** Runs `tool` on every file in the work list. */
   async run(tool: ToolDescriptor): Promise<void> {
     const noFiles = files.entries.length === 0 && runsWithoutFiles(tool.id, toolOptions.values(tool));
-    if (this.running || (files.entries.length === 0 && !noFiles)) return;
+    if (this.running || files.adding || (files.entries.length === 0 && !noFiles)) return;
     const entries = files.entries;
     this.#extra = [];
     this.#unitFiles = noFiles
@@ -47,9 +57,15 @@ class Jobs {
     if (tool.id === 'organize') organizer.publish();
     files.resetStatuses();
     this.results = [];
+    this.current = null;
+    this.startFailed = false;
     this.status = 'running';
     this.running = true;
     try {
+      await this.listen();
+      // A fast worker can finish before Tauri delivers the job id from runBatch.
+      const early: BatchEvent[] = [];
+      this.#earlyEvents = early;
       this.current = await ipc.runBatch({
         tool: tool.id,
         options: toolOptions.request(
@@ -60,24 +76,38 @@ class Jobs {
         output_dir: null,
         naming_pattern: null,
       });
+      for (const event of early) this.#apply(event);
     } catch (error) {
       this.running = false;
       this.status = null;
+      this.startFailed = true;
       toasts.error(toAppError(error));
+    } finally {
+      this.#earlyEvents = null;
     }
   }
 
   async cancel(): Promise<void> {
-    if (this.current !== null && this.running) await ipc.cancelJob(this.current);
+    if (this.current === null || !this.running || this.cancelling) return;
+    this.cancelling = true;
+    try {
+      if (!(await ipc.cancelJob(this.current))) this.cancelling = false;
+    } catch (error) {
+      this.cancelling = false;
+      toasts.error(toAppError(error));
+    }
   }
 
   async retryFailed(): Promise<void> {
-    if (this.current === null || this.running) return;
+    if (this.current === null || this.running || files.adding) return;
+    const previous = this.status;
+    this.running = true;
+    this.status = 'running';
     try {
       await ipc.retryFailed(this.current);
-      this.running = true;
-      this.status = 'running';
     } catch (error) {
+      this.running = false;
+      this.status = previous;
       toasts.error(toAppError(error));
     }
   }
@@ -113,6 +143,7 @@ class Jobs {
         break;
       case 'job-finished':
         this.running = false;
+        this.cancelling = false;
         this.status = event.status;
         this.results = [...files.entries.flatMap((e) => e.outputs), ...this.#extra];
         break;

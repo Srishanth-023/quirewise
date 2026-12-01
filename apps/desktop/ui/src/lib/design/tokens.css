@@ -1,25 +1,25 @@
 /* Ink and Paper design tokens. The only file allowed to contain raw hex colors. */
 
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
 
-  --bg: #f4f2ee;
-  --surface: #fbfaf7;
-  --surface-2: #ece9e3;
-  --border: #d6d1c7;
-  --border-strong: #a9a398;
-  /* Boundary of controls. The spec border-strong is 2.2:1, below the 3:1 WCAG 1.4.11 asks for. */
-  --control-border: #857f74;
-  --text: #1f2328;
-  --text-muted: #5a5f66;
-  --accent: #1f5f8b;
-  --accent-hover: #184c70;
-  --on-accent: #f7f9fb;
-  --focus: #b4530a;
+  --bg: #f7f8fa;
+  --surface: #fefefe;
+  --surface-2: #eff1f4;
+  --border: #dfe2e8;
+  --border-strong: #afb4be;
+  --control-border: #818795;
+  --text: #20232c;
+  --text-muted: #555d6b;
+  --accent: #b71f37;
+  --accent-hover: #97182c;
+  --accent-surface: #fff6f7;
+  --on-accent: #fefefe;
+  --focus: #b71f37;
   --success: #2e6b3f;
   --warning: #8a5a00;
-  --danger: #a3312a;
-  --selection: #d7e5f0;
+  --danger: #a82135;
+  --selection: #fae7ea;
   /* The page being edited is always paper, in both themes. */
   --paper: #fdfdfc;
   --ink: #111827;
@@ -49,6 +49,7 @@
   --text-md: 16px;
   --text-lg: 20px;
   --text-xl: 24px;
+  --text-display: 38px;
 
   --leading-body: 1.45;
   --leading-heading: 1.25;
@@ -63,7 +64,9 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) {
+  :root[data-theme='system'] {
+    color-scheme: dark;
+    --accent-surface: #2a1c22;
     --bg: #16191c;
     --surface: #1d2125;
     --surface-2: #252a2f;
@@ -72,18 +75,20 @@
     --control-border: #6f7882;
     --text: #e6e3dd;
     --text-muted: #a3a7ad;
-    --accent: #6fa8d6;
-    --accent-hover: #8dbbe0;
-    --on-accent: #10161b;
-    --focus: #e39a4f;
+    --accent: #ff8999;
+    --accent-hover: #ffa5b1;
+    --on-accent: #271116;
+    --focus: #ff8999;
     --success: #7bbf8e;
     --warning: #e0b160;
     --danger: #e58a80;
-    --selection: #24384a;
+    --selection: #3d242c;
   }
 }
 
 :root[data-theme='dark'] {
+  color-scheme: dark;
+  --accent-surface: #2a1c22;
   --bg: #16191c;
   --surface: #1d2125;
   --surface-2: #252a2f;
@@ -92,18 +97,19 @@
   --control-border: #6f7882;
   --text: #e6e3dd;
   --text-muted: #a3a7ad;
-  --accent: #6fa8d6;
-  --accent-hover: #8dbbe0;
-  --on-accent: #10161b;
-  --focus: #e39a4f;
+  --accent: #ff8999;
+  --accent-hover: #ffa5b1;
+  --on-accent: #271116;
+  --focus: #ff8999;
   --success: #7bbf8e;
   --warning: #e0b160;
   --danger: #e58a80;
-  --selection: #24384a;
+  --selection: #3d242c;
 }
 
 @media (forced-colors: active) {
   :root {
+    --accent-surface: Canvas;
     --bg: Canvas;
     --surface: Canvas;
     --surface-2: Canvas;
@@ -119,7 +125,7 @@
     --success: CanvasText;
     --warning: CanvasText;
     --danger: CanvasText;
-    --selection: Highlight;
+    --selection: Canvas;
   }
 }
 

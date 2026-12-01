@@ -48,10 +48,11 @@ class Recipes {
   rows = $state<RunRow[]>([]);
   running = $state(false);
   status = $state<JobStatus | null>(null);
-  job: number | null = null;
+  job = $state<number | null>(null);
 
   #nextKey = 1;
   #unlisten: UnlistenFn | undefined;
+  #earlyEvents: BatchEvent[] | null = null;
 
   async load(): Promise<void> {
     try {
@@ -234,8 +235,11 @@ class Recipes {
     return [...new Set([...this.paths, ...fromFolder])];
   }
 
-  async listen(): Promise<void> {
-    this.#unlisten ??= await onBatchEvent((event) => this.#apply(event));
+  async #listen(): Promise<void> {
+    this.#unlisten ??= await onBatchEvent((event) => {
+      if (this.#earlyEvents) this.#earlyEvents.push(event);
+      else this.#apply(event);
+    });
   }
 
   stop(): void {
@@ -245,15 +249,21 @@ class Recipes {
 
   async run(recipe: Recipe): Promise<void> {
     if (this.running) return;
+    this.running = true;
     try {
       const inputs = await this.resolveInputs(recipe);
       if (inputs.length === 0) {
+        this.running = false;
         toasts.error({ code: 'QW-OPTION-INVALID', message: t('recipes.nothingToRun') });
         return;
       }
       this.rows = inputs.map((path) => ({ path, name: baseName(path), status: 'pending', outputs: [] }));
+      this.job = null;
       this.status = 'running';
-      this.running = true;
+      await this.#listen();
+      // Progress may arrive before the command response identifies this run.
+      const early: BatchEvent[] = [];
+      this.#earlyEvents = early;
       this.job = await ipc.runRecipe({
         recipe,
         inputs: inputs.map((path) => ({ path, password: null })),
@@ -261,10 +271,13 @@ class Recipes {
         output_dir: this.outputDir,
         naming_pattern: null,
       });
+      for (const event of early) this.#apply(event);
     } catch (error) {
       this.running = false;
       this.status = null;
       toasts.error(toAppError(error));
+    } finally {
+      this.#earlyEvents = null;
     }
   }
 
@@ -274,11 +287,14 @@ class Recipes {
 
   async retryFailed(): Promise<void> {
     if (this.job === null || this.running) return;
+    const previous = this.status;
+    this.running = true;
+    this.status = 'running';
     try {
       await ipc.retryFailed(this.job);
-      this.running = true;
-      this.status = 'running';
     } catch (error) {
+      this.running = false;
+      this.status = previous;
       toasts.error(toAppError(error));
     }
   }

@@ -1,6 +1,6 @@
 import axe from 'axe-core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { analysis, report, rotateSchema } from './fixtures';
 
 const ipc = vi.hoisted(() => ({
@@ -81,12 +81,27 @@ describe('accessibility', () => {
 
   it('workspace with a file, selected tool and inspect panel is clean', async () => {
     render(App);
-    await screen.findByRole('button', { name: 'Rotate' });
     await files.add(['C:\\a.pdf', 'C:\\b.pdf']);
-    await fireEvent.click(screen.getByRole('button', { name: 'Rotate' }));
+    const nav = within(screen.getByRole('navigation'));
+    await fireEvent.click(await nav.findByRole('button', { name: 'Page layout' }));
+    await fireEvent.click(nav.getByRole('button', { name: 'Rotate' }));
     await screen.findByRole('button', { name: /Run Rotate on 2 files/ });
     await waitFor(() => expect(screen.getAllByRole('img').length).toBeGreaterThan(0));
     expect(await violations()).toEqual([]);
+  });
+
+  it('regression_tool_search_opens_workspace_from_settings', async () => {
+    render(App);
+    expect(screen.queryByRole('complementary')).toBeNull();
+    await fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    expect(screen.queryByRole('complementary')).toBeNull();
+
+    const nav = within(screen.getByRole('navigation'));
+    await fireEvent.input(nav.getByRole('searchbox'), { target: { value: 'rotate' } });
+    await fireEvent.click(await nav.findByRole('button', { name: 'Rotate' }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Rotate' })).toBeTruthy();
+    expect(screen.getByRole('complementary')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Choose files' })).toBeTruthy();
   });
 
   it('a locked file shows the inline password form and stays clean', async () => {

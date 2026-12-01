@@ -4,10 +4,9 @@ import { toasts } from './toasts.svelte';
 
 type Theme = NonNullable<Settings['theme']>;
 
-/** Applies the theme to the document. `system` removes the override so Windows decides. */
+/** Applies the theme to the document. The CSS resolves `system` against Windows. */
 export function applyTheme(theme: Theme, root: HTMLElement = document.documentElement): void {
-  if (theme === 'system') root.removeAttribute('data-theme');
-  else root.setAttribute('data-theme', theme);
+  root.setAttribute('data-theme', theme);
 }
 
 class SettingsStore {
@@ -16,7 +15,7 @@ class SettingsStore {
   async load(): Promise<void> {
     try {
       this.value = await ipc.getSettings();
-      applyTheme(this.value.theme ?? 'system');
+      applyTheme(this.value.theme ?? 'light');
     } catch (error) {
       toasts.error(toAppError(error));
     }
@@ -30,7 +29,7 @@ class SettingsStore {
     this.value = next;
     try {
       await ipc.saveSettings(next);
-      applyTheme(next.theme ?? 'system');
+      applyTheme(next.theme ?? 'light');
       toasts.info(t('settings.saved'));
     } catch (error) {
       this.value = previous;

@@ -1,13 +1,14 @@
 <script lang="ts">
   import { t, tDynamic } from '../../lib/i18n';
   import Inspect from '../../lib/features/inspect/View.svelte';
+  import Icon from '../../lib/components/Icon.svelte';
   import RegionPicker from '../../lib/features/split-by-text/RegionPicker.svelte';
   import SmartSplitPlan from '../../lib/features/ai/SmartSplitPlan.svelte';
   import SchemaForm from '../../lib/forms/SchemaForm.svelte';
   import { formFor, ruleMet } from '../../lib/forms/toolForms';
   import { toolOptions } from '../../lib/stores/options.svelte';
   import { files } from '../../lib/stores/files.svelte';
-  import { tools, toolName } from '../../lib/stores/tools.svelte';
+  import { tools } from '../../lib/stores/tools.svelte';
   import type { Suggestion } from '../../lib/ipc/generated';
 
   // Which registered tool answers each suggestion. A chip shows only when that tool exists, so
@@ -36,8 +37,8 @@
   });
 </script>
 
-<aside class="panel" aria-label={t('options.title')}>
-  {#if offered.length > 0}
+<aside id="workspace-details" class="panel" aria-label={t('workspace.details')} tabindex="-1">
+  {#if !tools.selected && offered.length > 0}
     <section aria-labelledby="suggest-title">
       <h2 id="suggest-title">{t('suggest.title')}</h2>
       <div class="chips">
@@ -50,10 +51,9 @@
     </section>
   {/if}
 
-  <section aria-labelledby="options-title">
-    <h2 id="options-title">{t('options.title')}</h2>
-    {#if tools.selected}
-      <p class="tool">{toolName(tools.selected)}</p>
+  {#if tools.selected}
+    <section aria-labelledby="options-title">
+      <h2 id="options-title"><Icon name="sliders-horizontal" size={20} /> {t('options.title')}</h2>
       {#key tools.selected.id}
         <SchemaForm tool={tools.selected} />
         {#if picking}
@@ -63,10 +63,8 @@
           <SmartSplitPlan tool={tools.selected} />
         {/if}
       {/key}
-    {:else}
-      <p class="muted">{t('options.empty')}</p>
-    {/if}
-  </section>
+    </section>
+  {/if}
 
   {#if report}
     <Inspect {report} />
@@ -77,21 +75,23 @@
   .panel {
     display: flex;
     flex-direction: column;
-    gap: var(--space-6);
+    gap: var(--space-5);
+    min-width: 0;
     padding: var(--space-5);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-panel);
     background: var(--surface);
-    overflow: auto;
+    scroll-margin-block-start: var(--space-5);
   }
   h2 {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
     margin: 0 0 var(--space-3);
   }
-  .tool {
-    margin: 0 0 var(--space-4);
-    font-weight: 500;
-  }
-  .muted {
-    margin: 0;
-    color: var(--text-muted);
+  .panel > :global(section + section) {
+    border-block-start: 1px solid var(--border);
+    padding-block-start: var(--space-5);
   }
   .chips {
     display: flex;
@@ -107,4 +107,5 @@
     color: var(--accent);
     font-weight: 500;
   }
+  .chips button:hover { background: var(--accent-surface); }
 </style>

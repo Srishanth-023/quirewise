@@ -28,7 +28,7 @@ vi.mock('../lib/ipc/client', () => ({
   toAppError: (e: unknown) => e,
   onBatchEvent: (h: (e: unknown) => void) => {
     handlers.batch = h;
-    return Promise.resolve(() => undefined);
+    return Promise.resolve(() => { if (handlers.batch === h) handlers.batch = undefined; });
   },
 }));
 
@@ -44,6 +44,7 @@ const saved = {
 
 beforeEach(async () => {
   vi.resetAllMocks();
+  recipes.stop();
   recipes.draft = null;
   recipes.chosen = null;
   recipes.paths = [];
@@ -168,5 +169,20 @@ describe('recipes screen', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Use' }));
     const run = (await screen.findByRole('button', { name: /^Run Tidy scans/ })) as HTMLButtonElement;
     expect(run.disabled).toBe(true);
+  });
+
+  it('regression_recipe_status_updates_after_leaving_recipes', async () => {
+    ipc.pickFiles.mockResolvedValue(['C:\\in\\a.pdf']);
+    ipc.runRecipe.mockResolvedValue(8);
+    const { unmount } = render(View);
+    await screen.findByText('Tidy scans');
+    await fireEvent.click(screen.getByRole('button', { name: 'Use' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Add files' }));
+    await fireEvent.click(screen.getByRole('button', { name: /^Run Tidy scans/ }));
+    await waitFor(() => expect(recipes.job).toBe(8));
+    unmount();
+    handlers.batch?.({ type: 'job-finished', job: 8, status: 'completed' });
+    expect(recipes.status).toBe('completed');
+    expect(recipes.running).toBe(false);
   });
 });

@@ -56,11 +56,7 @@
     if (await recipes.rename(renamingId, renameText)) renamingId = null;
   }
 
-  onMount(() => {
-    void recipes.load();
-    void recipes.listen();
-    return () => recipes.stop();
-  });
+  onMount(() => void recipes.load());
 </script>
 
 <section class="recipes" aria-labelledby="recipes-title">

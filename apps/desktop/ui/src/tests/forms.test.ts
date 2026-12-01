@@ -1,6 +1,6 @@
 import axe from 'axe-core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import {
   analysis,
   attachmentsSchema,
@@ -62,23 +62,24 @@ import { jobs } from '../lib/stores/jobs.svelte';
 import { toolOptions } from '../lib/stores/options.svelte';
 import { tools } from '../lib/stores/tools.svelte';
 import { organizer } from '../lib/features/organize/organizer.svelte';
+import type { ToolDescriptor } from '../lib/ipc/generated';
 
 const list = [
   { id: 'merge', group: 'organize', label: 'merged', input_mode: 'all-together', options_schema: mergeSchema },
   { id: 'split-every-n', group: 'organize', label: 'part', input_mode: 'per-file', options_schema: everyNSchema },
-  { id: 'rotate', group: 'organize', label: 'rotated', input_mode: 'per-file', options_schema: rotateSchema },
+  { id: 'rotate', group: 'edit', label: 'rotated', input_mode: 'per-file', options_schema: rotateSchema },
   { id: 'organize', group: 'organize', label: 'organized', input_mode: 'all-together', options_schema: organizeSchema },
   { id: 'split-by-text', group: 'organize', label: 'part', input_mode: 'per-file', options_schema: byTextSchema },
   { id: 'protect', group: 'security', label: 'protected', input_mode: 'per-file', options_schema: protectSchema },
-  { id: 'edit-metadata', group: 'document', label: 'edited', input_mode: 'per-file', options_schema: editMetadataSchema },
+  { id: 'edit-metadata', group: 'edit', label: 'edited', input_mode: 'per-file', options_schema: editMetadataSchema },
   {
     id: 'remove-annotations',
-    group: 'document',
+    group: 'edit',
     label: 'clean',
     input_mode: 'per-file',
     options_schema: removeAnnotationsSchema,
   },
-  { id: 'flatten', group: 'document', label: 'flat', input_mode: 'per-file', options_schema: flattenSchema },
+  { id: 'flatten', group: 'forms', label: 'flat', input_mode: 'per-file', options_schema: flattenSchema },
   { id: 'watermark', group: 'edit', label: 'marked', input_mode: 'per-file', options_schema: watermarkSchema },
   { id: 'bookmarks', group: 'edit', label: 'bookmarked', input_mode: 'per-file', options_schema: bookmarksSchema },
   { id: 'attachments', group: 'edit', label: 'attached', input_mode: 'per-file', options_schema: attachmentsSchema },
@@ -90,7 +91,7 @@ const list = [
   { id: 'scan-to-pdf', group: 'convert-to-pdf', label: 'scan', input_mode: 'all-together', options_schema: scanSchema },
   { id: 'pdf-to-powerpoint', group: 'convert-from-pdf', label: 'powerpoint', input_mode: 'per-file', options_schema: slidesSchema },
   { id: 'pdf-to-excel', group: 'convert-from-pdf', label: 'excel', input_mode: 'per-file', options_schema: excelSchema },
-];
+] satisfies ToolDescriptor[];
 
 beforeEach(() => {
   files.clear();
@@ -126,9 +127,14 @@ async function violations(): Promise<string[]> {
 
 async function open(toolName: string, paths: string[]): Promise<void> {
   render(App);
-  await screen.findByRole('button', { name: toolName });
   await files.add(paths);
-  await fireEvent.click(screen.getByRole('button', { name: toolName }));
+  await chooseTool(toolName);
+}
+
+async function chooseTool(name: string): Promise<void> {
+  const nav = within(screen.getByRole('navigation'));
+  await fireEvent.input(nav.getByRole('searchbox'), { target: { value: name } });
+  await fireEvent.click(await nav.findByRole('button', { name }));
 }
 
 describe('option forms generated from the schema', () => {
@@ -152,8 +158,8 @@ describe('option forms generated from the schema', () => {
   it('keeps a tool\'s choices when switching away and back, and resets on request', async () => {
     await open('Split every N pages', ['C:\\a.pdf']);
     await fireEvent.input(await screen.findByLabelText('Pages per file'), { target: { value: '4' } });
-    await fireEvent.click(screen.getByRole('button', { name: 'Rotate' }));
-    await fireEvent.click(screen.getByRole('button', { name: 'Split every N pages' }));
+    await chooseTool('Rotate');
+    await chooseTool('Split every N pages');
     expect((await screen.findByLabelText('Pages per file') as HTMLInputElement).value).toBe('4');
     await fireEvent.click(screen.getByRole('button', { name: 'Reset to defaults' }));
     await waitFor(() => expect((screen.getByLabelText('Pages per file') as HTMLInputElement).value).toBe('1'));
@@ -338,8 +344,7 @@ describe('forms for the conversion tools', () => {
 
   it('runs on a web address with no file, and shows the custom paper size only when asked', async () => {
     render(App);
-    await screen.findByRole('button', { name: 'HTML to PDF' });
-    await fireEvent.click(screen.getByRole('button', { name: 'HTML to PDF' }));
+    await chooseTool('HTML to PDF');
     await screen.findByLabelText('Web address');
     expect(screen.queryByRole('button', { name: /Run HTML to PDF/ })).toBeNull();
     expect(screen.queryByLabelText('Width (mm)')).toBeNull();
@@ -489,7 +494,7 @@ describe('file order for combining tools', () => {
     await waitFor(() => expect(files.entries).toHaveLength(3));
     expect(screen.queryByRole('button', { name: 'Sort by name' })).toBeNull();
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Merge PDF' }));
+    await chooseTool('Merge PDF');
     await fireEvent.click(await screen.findByRole('button', { name: 'Sort by name' }));
     expect(files.entries.map((e) => e.name)).toEqual(['Part 2.pdf', 'part 10.pdf', 'undated.pdf']);
 

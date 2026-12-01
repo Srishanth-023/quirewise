@@ -11,7 +11,7 @@
   import Button from '../../components/Button/Button.svelte';
   import Icon from '../../components/Icon.svelte';
   import ProgressBar from '../../components/ProgressBar/ProgressBar.svelte';
-  import { files } from '../../stores/files.svelte';
+  import { files, type FileEntry } from '../../stores/files.svelte';
   import { jobs } from '../../stores/jobs.svelte';
   import { tools } from '../../stores/tools.svelte';
 
@@ -23,6 +23,14 @@
 
   // The order of the list is the merge order, so tools that combine files offer sorting.
   const sortable = $derived(tools.selected?.input_mode === 'all-together' && files.entries.length > 1);
+
+  function fileStatus(entry: FileEntry) {
+    if (entry.status !== 'pending') return entry.status;
+    if (entry.report?.locked || entry.problem?.code === 'QW-PDF-ENCRYPTED' || entry.problem?.code === 'QW-PDF-WRONG-PASSWORD') return 'wrong-password';
+    if (entry.problem) return entry.problem.code === 'QW-PDF-DAMAGED' ? 'damaged' : 'preview-unavailable';
+    if (entry.kind === 'pdf' && !entry.report) return 'checking';
+    return jobs.running ? 'pending' : 'ready';
+  }
 </script>
 
 <section aria-labelledby="queue-title">
@@ -33,8 +41,8 @@
         <Button onclick={() => files.sort('name')} disabled={jobs.running}>{t('files.sortName')}</Button>
         <Button onclick={() => files.sort('modified')} disabled={jobs.running}>{t('files.sortDate')}</Button>
       {/if}
-      <Button onclick={onadd} disabled={jobs.running}>{t('files.add')}</Button>
-      <Button onclick={() => files.clear()} disabled={jobs.running || files.entries.length === 0}>
+      <Button onclick={onadd} disabled={jobs.running || files.adding}><Icon name="plus" /> {t('files.add')}</Button>
+      <Button onclick={() => files.clear()} disabled={jobs.running || files.adding || files.entries.length === 0}>
         {t('files.clear')}
       </Button>
     </div>
@@ -42,6 +50,7 @@
 
   <ul class="list">
     {#each files.entries as entry, index (entry.id)}
+      {@const status = fileStatus(entry)}
       <li class:selected={files.selected?.id === entry.id}>
         <button
           type="button"
@@ -56,8 +65,9 @@
             <Icon name="lock" />
           {/if}
         </button>
-        <span class="status" class:bad={['wrong-password', 'damaged', 'out-of-range', 'failed'].includes(entry.status)}>
-          {tDynamic(`status.${entry.status}`)}
+        <span class="status" class:bad={['damaged', 'out-of-range', 'failed'].includes(status)}
+          class:attention={['wrong-password', 'preview-unavailable'].includes(status)} class:done={status === 'done'}>
+          {tDynamic(`status.${status}`)}
         </span>
         <span class="move">
           <button
@@ -111,6 +121,7 @@
   }
   .actions {
     display: flex;
+    flex-wrap: wrap;
     gap: var(--space-3);
   }
   .list {
@@ -153,10 +164,14 @@
   }
   .status {
     color: var(--text-muted);
+    font-size: var(--text-sm);
+    font-weight: 500;
   }
   .status.bad {
     color: var(--danger);
   }
+  .status.attention { color: var(--warning); }
+  .status.done { color: var(--success); }
   .move {
     display: flex;
   }
@@ -179,5 +194,8 @@
   }
   .error {
     color: var(--danger);
+  }
+  @media (forced-colors: active) {
+    li.selected { outline: 1px solid Highlight; outline-offset: -1px; }
   }
 </style>

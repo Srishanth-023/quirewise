@@ -50,12 +50,16 @@ const report = (name: string, locked: boolean) => ({
 
 /** Tool list for the browser preview, with the same schema shapes the core produces. */
 const previewTools = [
-  { id: 'merge', label: 'merged', input_mode: 'all-together', options_schema: mergeSchema },
-  { id: 'split-every-n', label: 'part', input_mode: 'per-file', options_schema: everyNSchema },
-  { id: 'rotate', label: 'rotated', input_mode: 'per-file', options_schema: rotateSchema },
-  { id: 'organize', label: 'organized', input_mode: 'all-together', options_schema: organizeSchema },
-  { id: 'split-by-text', label: 'part', input_mode: 'per-file', options_schema: byTextSchema },
-].map((tool) => ({ group: 'organize', ...tool }));
+  { id: 'merge', group: 'organize', label: 'merged', input_mode: 'all-together', options_schema: mergeSchema },
+  { id: 'split-every-n', group: 'organize', label: 'part', input_mode: 'per-file', options_schema: everyNSchema },
+  { id: 'rotate', group: 'edit', label: 'rotated', input_mode: 'per-file', options_schema: rotateSchema },
+  { id: 'organize', group: 'organize', label: 'organized', input_mode: 'all-together', options_schema: organizeSchema },
+  { id: 'split-by-text', group: 'organize', label: 'part', input_mode: 'per-file', options_schema: byTextSchema },
+  { id: 'split-ranges', group: 'organize', label: 'part', input_mode: 'per-file', options_schema: {} },
+  { id: 'compress', group: 'optimize', label: 'compressed', input_mode: 'per-file', options_schema: {} },
+  { id: 'images-to-pdf', group: 'convert-to-pdf', label: 'converted', input_mode: 'all-together', options_schema: {} },
+  { id: 'scan-to-pdf', group: 'convert-to-pdf', label: 'scanned', input_mode: 'all-together', options_schema: {} },
+];
 
 /** Handles every command the UI sends. Unknown commands fail loudly so gaps are noticed. */
 async function invoke(cmd: string, args: Record<string, unknown> = {}): Promise<unknown> {
@@ -67,6 +71,9 @@ async function invoke(cmd: string, args: Record<string, unknown> = {}): Promise<
     case 'pick_paths':
       return args.kind === 'image' ? ['C:/Docs/logo.png'] : ['C:/Docs/notes.txt'];
     case 'components_installed':
+    case 'recipes_list':
+    case 'recipe_roles':
+    case 'explorer_tools':
       return [];
     case 'components_available':
       return [
@@ -129,7 +136,14 @@ async function invoke(cmd: string, args: Record<string, unknown> = {}): Promise<
     case 'retry_failed':
       return null;
     case 'get_settings':
-      return { version: 1, theme: 'system', remember_recent_files: true };
+      return { version: 1, theme: 'light', remember_recent_files: true };
+    case 'scan_available':
+    case 'explorer_status':
+      return false;
+    case 'take_launch':
+      return { files: [], tool: null };
+    case 'ai_catalog':
+      return { default_model: '', default_ollama_url: '', languages: [], models: [] };
     case 'run_batch': {
       const job = nextJob++;
       const inputs = (args.request as { inputs: { path: string }[] }).inputs;
@@ -172,7 +186,7 @@ async function invoke(cmd: string, args: Record<string, unknown> = {}): Promise<
     case 'plugin:event|unlisten':
       return null;
     default:
-      throw new Error(`mockTauri: unhandled command ${cmd}`);
+      throw { code: 'QW-INTERNAL', message: `mockTauri: unhandled command ${cmd}` };
   }
 }
 

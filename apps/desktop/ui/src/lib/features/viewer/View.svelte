@@ -12,7 +12,7 @@
   );
 </script>
 
-<section aria-labelledby="viewer-title">
+<section aria-labelledby={entry ? 'viewer-title' : undefined}>
   {#if !entry}
     <p class="empty">{t('viewer.empty')}</p>
   {:else}
@@ -32,6 +32,8 @@
       {#key `${entry.id}:${files.passwordFor(entry.id) !== null}`}
         <PageGrid path={entry.path} password={files.passwordFor(entry.id)} pageCount={entry.report.page_count} />
       {/key}
+    {:else}
+      <p class="empty" role="status">{t('viewer.loading')}</p>
     {/if}
   {/if}
 </section>

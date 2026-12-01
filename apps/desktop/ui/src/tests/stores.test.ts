@@ -109,20 +109,45 @@ const rotate: ToolDescriptor = {
 };
 
 describe('tools', () => {
-  it('searches names and groups in registry order', async () => {
+  it('regression_tool_categories_reflect_the_task', async () => {
     ipc.listTools.mockResolvedValue([
       rotate,
-      { ...rotate, id: 'merge' as never, group: 'organize', label: 'merged' },
+      { ...rotate, id: 'merge', group: 'organize' },
+      { ...rotate, id: 'split-by-text', group: 'organize' },
+      { ...rotate, id: 'ocr', group: 'optimize' },
+      { ...rotate, id: 'compare', group: 'security' },
     ]);
     await tools.load();
-    expect(tools.search('rot').map((t) => t.id)).toEqual(['rotate']);
-    expect(tools.grouped().map((g) => g.group)).toEqual(['edit', 'organize']);
+    expect(tools.search('Rotate').map((t) => t.id)).toEqual(['rotate']);
+    expect(tools.grouped().map(({ group, tools }) => [group, tools.map((tool) => tool.id)])).toEqual([
+      ['organize', ['merge']],
+      ['split', ['split-by-text']],
+      ['layout', ['rotate']],
+      ['scan', ['ocr']],
+      ['validation', ['compare']],
+    ]);
     tools.select('rotate');
     expect(tools.selected?.id).toBe('rotate');
   });
 });
 
 describe('jobs', () => {
+  it('regression_finishing_before_the_start_reply_still_updates_status', async () => {
+    await files.add(['C:\\fast.pdf']);
+    await jobs.listen();
+    ipc.runBatch.mockImplementation(async () => {
+      handlers.batch?.({ type: 'unit-finished', job: 6, unit: 0, status: 'done', error: null, outputs: [] });
+      handlers.batch?.({ type: 'job-finished', job: 6, status: 'completed' });
+      return 6;
+    });
+
+    await jobs.run(rotate);
+
+    expect(jobs.status).toBe('completed');
+    expect(jobs.running).toBe(false);
+    expect(files.entries[0]?.status).toBe('done');
+  });
+
   it('maps batch events onto files and finishes with results', async () => {
     await files.add(['C:\\a.pdf', 'C:\\b.pdf']);
     ipc.runBatch.mockResolvedValue(7);

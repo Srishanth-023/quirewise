@@ -20,7 +20,7 @@
   .region {
     position: fixed;
     inset-inline-end: var(--space-5);
-    bottom: var(--space-5);
+    inset-block-end: var(--space-8);
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
@@ -50,5 +50,8 @@
     background: transparent;
     display: grid;
     place-items: center;
+  }
+  @media (max-width: 520px) {
+    .region { inset-block-end: calc(var(--space-8) + var(--space-5)); }
   }
 </style>

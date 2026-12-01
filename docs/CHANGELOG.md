@@ -24,6 +24,11 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 - Phase 1: domain rules (units, page range grammar, naming tokens and sanitizing, path policy, error catalog, settings, safety limits, component manifest), application ports, `Tool` contract and `ToolRegistry`, `RunTool` use case, batch retry semantics, worker IPC protocol, atomic never-overwriting file store, settings with migrations, JSON logging, job queue, worker process with Job Object confinement, supervisor, `qw` CLI and fuzz targets.
 - Phase 0: repository scaffold, Cargo workspace, Svelte UI shell, Ink and Paper design tokens, visual lint, CI workflows, ADR-0001 to ADR-0005 and the threat model draft.
 
+### Changed
+
+- Redesigned the desktop workspace with a white and red default theme, searchable task categories, quick tools, contextual options and an always-visible status bar. Dark and Windows system appearance remain available in Settings.
+
 ### Fixed
 
+- Tool categories scroll without overlapping navigation. Tools open from any screen, fast job events update the status even when they arrive before the job ID, and camera scanning can capture multiple pages before opening the workspace.
 - Answers of the worker that hold a list (installed OCR languages, fonts, form fields, suggestions, text blocks, redact matches) could not be encoded for the pipe between the app and the worker, because the tag of `QueryResult` sat next to a list. The worker dropped the reply and the app waited for ever. The tag now sits beside the value, the worker sends a failure when an answer cannot be written, and `regression_list_answers_survive_the_wire` covers every list answer.

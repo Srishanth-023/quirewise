@@ -310,50 +310,52 @@ Rules: binary fixtures live only under `fixtures/`. Track files over 1 MB with G
 
 ## 7. UI theme specification ("Ink and Paper")
 
-Rationale: paper-like neutrals and a single ink-blue accent read as professional document software, avoid purple-black and neon cliches, and keep contrast high.
+White surfaces and a red accent make primary actions and selections easy to identify. Status colors are reserved for feedback.
 
 **Light theme**
 
 | Token | Hex |
 |---|---|
-| `--bg` | #F4F2EE |
-| `--surface` | #FBFAF7 |
-| `--surface-2` | #ECE9E3 |
-| `--border` | #D6D1C7 |
-| `--border-strong` | #A9A398 |
-| `--text` | #1F2328 |
-| `--text-muted` | #5A5F66 |
-| `--accent` | #1F5F8B |
-| `--accent-hover` | #184C70 |
-| `--on-accent` | #F7F9FB |
-| `--focus` | #B4530A |
+| `--bg` | #F7F8FA |
+| `--surface` | #FEFEFE |
+| `--border` | #DFE2E8 |
+| `--border-strong` | #AFB4BE |
+| `--control-border` | #818795 |
+| `--text` | #20232C |
+| `--text-muted` | #555D6B |
+| `--accent` | #B71F37 |
+| `--accent-hover` | #97182C |
+| `--accent-surface` | #FFF6F7 |
+| `--on-accent` | #FEFEFE |
+| `--focus` | #B71F37 |
 | `--success` | #2E6B3F |
 | `--warning` | #8A5A00 |
-| `--danger` | #A3312A |
-| `--selection` | #D7E5F0 |
+| `--danger` | #A82135 |
+| `--selection` | #FAE7EA |
 
 **Dark theme**
 
 | Token | Hex |
 |---|---|
+| `--accent-surface` | #2A1C22 |
 | `--bg` | #16191C |
 | `--surface` | #1D2125 |
-| `--surface-2` | #252A2F |
 | `--border` | #363C43 |
 | `--border-strong` | #4E565F |
+| `--control-border` | #6F7882 |
 | `--text` | #E6E3DD |
 | `--text-muted` | #A3A7AD |
-| `--accent` | #6FA8D6 |
-| `--accent-hover` | #8DBBE0 |
-| `--on-accent` | #10161B |
-| `--focus` | #E39A4F |
+| `--accent` | #FF8999 |
+| `--accent-hover` | #FFA5B1 |
+| `--on-accent` | #271116 |
+| `--focus` | #FF8999 |
 | `--success` | #7BBF8E |
 | `--warning` | #E0B160 |
 | `--danger` | #E58A80 |
-| `--selection` | #24384A |
+| `--selection` | #3D242C |
 
-- Follow the Windows app theme by default (`prefers-color-scheme`); allow manual override; support Windows contrast themes via `forced-colors: active`.
-- **Typography:** IBM Plex Sans (UI), IBM Plex Mono (numbers, ranges, file sizes). Bundle subsetted WOFF2 locally. Scale 12, 13, 14 (base), 16, 20, 24 px. Line height 1.45 body, 1.25 headings. Weights 400, 500, 600.
+- Use the light theme by default. Settings offers Dark and Windows system appearance. Support Windows contrast themes via `forced-colors: active`.
+- **Typography:** IBM Plex Sans (UI), IBM Plex Mono (numbers, ranges, file sizes). Bundle subsetted WOFF2 locally. Scale 12, 13, 14 (base), 16, 20, 24 and 38 px. Line height 1.45 body, 1.25 headings. Weights 400, 500, 600.
 - **Icons:** Phosphor Icons, Regular weight, 16 and 20 px, `currentColor`. Never Lucide.
 - **Spacing scale (px):** 2, 4, 8, 12, 16, 24, 32, 48. 8 px layout grid.
 - **Corner radius:** 2 px controls, 4 px panels and dialogs, 0 px page thumbnails. Never larger.
@@ -361,7 +363,7 @@ Rationale: paper-like neutrals and a single ink-blue accent read as professional
 - **Motion:** 120 to 160 ms ease-out for state changes only; respect `prefers-reduced-motion`.
 - **Progress:** determinate progress bars with counts ("Page 14 of 120") and ETA. Spinners only for waits under 500 ms. No skeleton loaders.
 - **Previews:** always real rendered thumbnails and before/after previews of the actual file. No placeholder art, no fake demos.
-- **Layout:** left navigation (tool groups), central workspace (page grid or preview), right options panel. Collapses to a single column below 1100 px width.
+- **Layout:** collapsible tool categories in the sidebar, a central workspace and a persistent status bar. Show tool options and file properties alongside the workspace from 1060 px wide, then inline above the preview. Below 720 px, the header opens the navigation.
 
 ---
 

@@ -1,13 +1,11 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { t } from '../lib/i18n';
-  import { ipc, onLaunch, toAppError, type Launch } from '../lib/ipc/client';
+  import { ipc, onLaunch, toAppError, type Launch, type RecentFile } from '../lib/ipc/client';
   import { listenForDrops } from '../lib/dnd';
   import { interpretKey, isInteractive } from '../lib/shortcuts';
   import CommandPalette from '../lib/components/CommandPalette/CommandPalette.svelte';
   import { buildCommands } from '../lib/components/CommandPalette/buildCommands';
-  import type { RecentFile } from '../lib/ipc/client';
-  import Toast from '../lib/components/Toast/Toast.svelte';
   import Settings from '../lib/features/settings/View.svelte';
   import Recipes from '../lib/features/recipes/View.svelte';
   import { recipes } from '../lib/features/recipes/recipes.svelte';
@@ -23,16 +21,17 @@
   import CancelDialog from './shell/CancelDialog.svelte';
   import Home from './shell/Home.svelte';
   import Legal from './shell/Legal.svelte';
-  import Nav from './shell/Nav.svelte';
-  import RightPanel from './shell/RightPanel.svelte';
+  import type { Route } from './shell/Nav.svelte';
+  import Shell from './shell/Shell.svelte';
   import Workspace from './shell/Workspace.svelte';
   import licenseText from '../../../../../LICENSE?raw';
   import privacyText from '../../../../../docs/legal/PRIVACY.md?raw';
   import termsText from '../../../../../docs/legal/TERMS.md?raw';
-
-  type Route = 'home' | 'recipes' | 'settings' | 'about' | 'license' | 'privacy' | 'terms';
+  const legalText = { license: licenseText, privacy: privacyText, terms: termsText };
 
   let route = $state<Route>('home');
+  let navOpen = $state(false);
+  let main = $state<HTMLElement>();
   let paletteOpen = $state(false);
   let shortcutsOpen = $state(false);
   let confirmCancel = $state(false);
@@ -40,11 +39,19 @@
   let recent = $state<RecentFile[]>([]);
 
   const dialogOpen = $derived(paletteOpen || shortcutsOpen || confirmCancel);
+  const inWorkspace = $derived(files.entries.length > 0 || !!tools.selected || jobs.running || jobs.results.length > 0);
+  const withoutFiles = $derived.by(() => {
+    void toolOptions.edits;
+    const tool = tools.selected;
+    return tool ? runsWithoutFiles(tool.id, toolOptions.values(tool)) : false;
+  });
 
   async function pickAndAdd(): Promise<void> {
+    if (jobs.running || files.adding) return;
     try {
       const picked = await ipc.pickFiles();
-      route = 'home';
+      if (picked.length === 0 || jobs.running) return;
+      show('home');
       await files.add(picked);
     } catch (error) {
       toasts.error(toAppError(error));
@@ -52,8 +59,8 @@
   }
 
   async function openPalette(): Promise<void> {
-    recent = await ipc.recentList().catch(() => []);
     paletteOpen = true;
+    recent = await ipc.recentList().catch(() => []);
   }
 
   /** Files and a tool named by an Explorer entry, at start or from a second start. */
@@ -66,15 +73,29 @@
 
   function show(next: Route): void {
     route = next;
+    navOpen = false;
+    void tick().then(() => {
+      if (!main) return;
+      main.scrollTop = 0;
+      main.focus();
+    });
+  }
+
+  function navigate(next: Route): void {
+    if (next === 'home') tools.select(null);
+    show(next);
+  }
+
+  function selectTool(id: string): void {
+    tools.select(id);
+    show('home');
   }
 
   const commands = $derived(
     buildCommands(tools.items, recent, {
-      selectTool: (id) => {
-        show('home');
-        tools.select(id);
-      },
+      selectTool,
       addFile: (path) => {
+        if (jobs.running) return;
         show('home');
         void files.add([path]);
       },
@@ -86,7 +107,7 @@
         recipes.chosen = id;
       },
       openAbout: () => show('about'),
-      clearFiles: () => files.clear(),
+      clearFiles: () => { if (!jobs.running && !files.adding) files.clear(); },
     },
     recipes.list),
   );
@@ -95,7 +116,7 @@
     const action = interpretKey(event, {
       dialogOpen,
       jobRunning: jobs.running,
-      canRun: tools.selected !== undefined && files.entries.length > 0,
+      canRun: route === 'home' && !files.adding && !!tools.selected && (files.entries.length > 0 || withoutFiles),
       focusIsInteractive: isInteractive(document.activeElement),
     });
     if (!action) return;
@@ -103,7 +124,7 @@
     if (action === 'palette') void openPalette();
     else if (action === 'open-files') void pickAndAdd();
     else if (action === 'shortcuts') shortcutsOpen = true;
-    else if (action === 'confirm-cancel') confirmCancel = true;
+    else if (action === 'confirm-cancel' && jobs.current !== null && !jobs.cancelling) confirmCancel = true;
     else if (action === 'run' && tools.selected) void jobs.run(tools.selected);
   }
 
@@ -116,7 +137,6 @@
     void tools.load();
     void recipes.load();
     void settings.load();
-    void jobs.listen();
     void ipc.takeLaunch().then(applyLaunch).catch(() => undefined);
     let stopLaunch: (() => void) | undefined;
     void onLaunch(applyLaunch)
@@ -126,6 +146,7 @@
     void listenForDrops({
       onhover: (hovering) => (dragging = hovering),
       ondrop: (paths) => {
+        if (jobs.running) return;
         route = 'home';
         void files.add(paths);
       },
@@ -137,116 +158,40 @@
       stop?.();
       stopLaunch?.();
       jobs.stop();
+      recipes.stop();
     };
   });
-  /** A tool such as HTML to PDF can run on a web address alone, so the run bar shows without files. */
-  const withoutFiles = (): boolean => {
-    void toolOptions.edits;
-    return tools.selected ? runsWithoutFiles(tools.selected.id, toolOptions.values(tools.selected)) : false;
-  };
 </script>
 
 <svelte:window {onkeydown} />
 
-<div class="shell">
-  <Nav {route} onroute={(next) => (route = next)} />
-
-  <main class="workspace">
-    {#if route === 'home'}
-      {#if files.entries.length === 0 && !withoutFiles()}
-        <Home {dragging} onchoose={() => void pickAndAdd()} />
-      {:else}
-        <Workspace
-          onadd={() => void pickAndAdd()}
-          oncancel={() => (confirmCancel = true)}
-          onanother={() => void openPalette()}
-        />
-      {/if}
-    {:else if route === 'recipes'}
-      <Recipes />
-    {:else if route === 'settings'}
-      <Settings />
-    {:else if route === 'about'}
-      <About />
-    {:else if route === 'license'}
-      <Legal title={t('nav.license')} body={licenseText} />
-    {:else if route === 'privacy'}
-      <Legal title={t('nav.privacy')} body={privacyText} />
+<Shell {route} {navOpen} bind:main dragging={dragging && !jobs.running}
+  onroute={navigate} ontool={selectTool} ontoggle={() => (navOpen = !navOpen)}
+  onsearch={() => void openPalette()} oncancel={() => (confirmCancel = true)}
+>
+  {#if route === 'home'}
+    {#if !inWorkspace}
+      <Home {dragging} onchoose={() => void pickAndAdd()} ontool={selectTool} />
     {:else}
-      <Legal title={t('nav.terms')} body={termsText} />
+      <Workspace
+        {dragging}
+        {withoutFiles}
+        onadd={() => void pickAndAdd()}
+        oncancel={() => (confirmCancel = true)}
+        onanother={() => void openPalette()}
+      />
     {/if}
-  </main>
-
-  <RightPanel />
-</div>
-
-{#if dragging}
-  <div class="overlay" aria-hidden="true"><p>{t('drop.overlay')}</p></div>
-{/if}
+  {:else if route === 'recipes'}
+    <Recipes />
+  {:else if route === 'settings'}
+    <Settings />
+  {:else if route === 'about'}
+    <About />
+  {:else}
+    <Legal title={t(`nav.${route}`)} body={legalText[route]} />
+  {/if}
+</Shell>
 
 <CommandPalette open={paletteOpen} {commands} onclose={() => (paletteOpen = false)} />
 <Shortcuts open={shortcutsOpen} onclose={() => (shortcutsOpen = false)} />
 <CancelDialog open={confirmCancel} onclose={() => (confirmCancel = false)} onconfirm={() => void cancelJob()} />
-<Toast />
-
-<style>
-  .shell {
-    display: grid;
-    grid-template-columns: 240px minmax(0, 1fr) 320px;
-    height: 100%;
-  }
-  .shell > :global(.nav) {
-    border-inline-end: 1px solid var(--border);
-  }
-  .shell > :global(.panel) {
-    border-inline-start: 1px solid var(--border);
-  }
-  .workspace {
-    padding: var(--space-6);
-    overflow: auto;
-  }
-  .overlay {
-    position: fixed;
-    inset: 0;
-    display: grid;
-    place-items: center;
-    background: var(--selection);
-    opacity: 0.92;
-    pointer-events: none;
-    z-index: 5;
-  }
-  .overlay p {
-    margin: 0;
-    padding: var(--space-6) var(--space-8);
-    border: 2px dashed var(--accent);
-    border-radius: var(--radius-panel);
-    background: var(--surface);
-    font-size: var(--text-lg);
-  }
-  @media (max-width: 1099px) {
-    /* Stacked: every part takes the height of its content and the whole shell scrolls, so the
-       tool list is never squeezed under the next block. */
-    .shell {
-      grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: auto auto auto;
-      align-content: start;
-      overflow: auto;
-    }
-    .shell > :global(.nav),
-    .shell > :global(.panel),
-    .workspace {
-      overflow: visible;
-    }
-    .shell :global(.nav .tools) {
-      flex: none;
-    }
-    .shell > :global(.nav) {
-      border-inline-end: 0;
-      border-bottom: 1px solid var(--border);
-    }
-    .shell > :global(.panel) {
-      border-inline-start: 0;
-      border-top: 1px solid var(--border);
-    }
-  }
-</style>

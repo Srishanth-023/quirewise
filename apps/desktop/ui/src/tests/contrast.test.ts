@@ -31,7 +31,7 @@ function ratio(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-const backgrounds = ['bg', 'surface', 'surface-2', 'selection'] as const;
+const backgrounds = ['bg', 'surface', 'surface-2', 'selection', 'accent-surface'] as const;
 const textColors = ['text', 'text-muted'] as const;
 const statusColors = ['accent', 'success', 'warning', 'danger'] as const;
 
@@ -63,6 +63,12 @@ describe.each([
 
   it('button text on the accent fill reaches 4.5:1', () => {
     expect(ratio(tokens['on-accent'] as string, tokens['accent'] as string)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('selected and hovered red elements retain readable text', () => {
+    for (const bg of ['accent-surface', 'selection'] as const) {
+      expect(ratio(tokens['accent'] as string, tokens[bg] as string), `accent on ${bg}`).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   it('focus ring and control borders reach 3:1 against the page', () => {

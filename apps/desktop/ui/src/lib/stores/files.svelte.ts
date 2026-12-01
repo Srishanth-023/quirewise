@@ -29,6 +29,7 @@ export interface FileEntry {
  */
 class FileSet {
   entries = $state<FileEntry[]>([]);
+  #pendingAdds = $state(0);
   suggestions = $state<Suggestion[]>([]);
   selectedId = $state<number | null>(null);
   #passwords = new Map<number, string>();
@@ -36,6 +37,10 @@ class FileSet {
 
   get selected(): FileEntry | undefined {
     return this.entries.find((e) => e.id === this.selectedId) ?? this.entries[0];
+  }
+
+  get adding(): boolean {
+    return this.#pendingAdds > 0;
   }
 
   /** Password entered for a file this session, if any. */
@@ -46,22 +51,31 @@ class FileSet {
   /** Classifies and adds paths, then inspects the PDFs. Unusable files are reported, not added. */
   async add(paths: string[]): Promise<void> {
     if (paths.length === 0) return;
-    let analysis;
+    this.#pendingAdds += 1;
     try {
-      // Classify the whole set, so suggestions describe everything in the list, not just this drop.
-      analysis = await ipc.classifyInputs([...this.entries.map((e) => e.path), ...paths]);
+      await this.#add(paths);
     } catch (error) {
       toasts.error(toAppError(error));
-      return;
+    } finally {
+      this.#pendingAdds -= 1;
     }
+  }
+
+  async #add(paths: string[]): Promise<void> {
+    // Classify the whole set, so suggestions describe everything in the list, not just this drop.
+    const analysis = await ipc.classifyInputs([...this.entries.map((e) => e.path), ...paths]);
     const fresh: FileEntry[] = [];
+    // This set belongs to one add operation and has no readers in the UI.
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity
+    const known = new Set(this.entries.map((e) => e.path));
     for (const file of analysis.files) {
       if (!file.kind || file.error) {
         const reason = file.error?.message ?? '';
         toasts.info(t('files.skipped', { name: file.name, reason }));
         continue;
       }
-      if (this.entries.some((e) => e.path === file.path)) continue;
+      if (known.has(file.path)) continue;
+      known.add(file.path);
       fresh.push({
         id: this.#next++,
         path: file.path,

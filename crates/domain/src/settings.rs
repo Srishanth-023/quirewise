@@ -19,10 +19,10 @@ pub const MAX_HEAVY_JOBS: u8 = 4;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum ThemePreference {
-    /// Follow Windows (default).
-    #[default]
+    /// Follow Windows.
     System,
-    /// Always light.
+    /// Always light (default).
+    #[default]
     Light,
     /// Always dark.
     Dark,
@@ -103,6 +103,7 @@ mod tests {
     fn defaults_validate() {
         let s = Settings::default();
         assert_eq!(s.version, CURRENT_SETTINGS_VERSION);
+        assert_eq!(s.theme, ThemePreference::Light);
         assert!(s.validate().is_ok());
     }
 
