@@ -42,16 +42,29 @@ jobs:
       - name: Stage the worker and the PDF engines for the installer
         shell: pwsh
         run: ./scripts/package/stage-installer.ps1 -Target ${{ matrix.target }}
-      - name: Build NSIS installer
+      - name: Build and sign NSIS installer
         working-directory: apps/desktop
-        run: ./ui/node_modules/.bin/tauri build --target ${{ matrix.target }} --bundles nsis --config src-tauri/tauri.bundle.conf.json -- --locked
-      - name: Authenticode sign
         shell: pwsh
         env:
-          QW_SIGN_PFX: ${{ secrets.QW_SIGN_PFX }}
+          QW_SIGN_PFX_BASE64: ${{ secrets.QW_SIGN_PFX_BASE64 }}
           QW_SIGN_PFX_PASSWORD: ${{ secrets.QW_SIGN_PFX_PASSWORD }}
           QW_SIGN_TIMESTAMP_URL: ${{ vars.QW_SIGN_TIMESTAMP_URL }}
-        run: ./scripts/release/sign.ps1 -Path target/${{ matrix.target }}/release
+        run: |
+          if (!$env:QW_SIGN_PFX_BASE64) { throw 'The hosted release runner needs the QW_SIGN_PFX_BASE64 repository secret.' }
+          $pfx = Join-Path $env:RUNNER_TEMP "$([guid]::NewGuid()).pfx"
+          try {
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:QW_SIGN_PFX_BASE64))
+            Remove-Item Env:QW_SIGN_PFX_BASE64
+            $env:QW_SIGN_PFX = $pfx
+            ../../scripts/release/sign.ps1 -CheckConfiguration
+            ./ui/node_modules/.bin/tauri build --target ${{ matrix.target }} --bundles nsis --config src-tauri/tauri.bundle.conf.json --config src-tauri/tauri.sign.conf.json -- --locked
+            if ($LASTEXITCODE -ne 0) { throw 'Tauri failed to build the signed installer.' }
+            $installers = @(Get-ChildItem '../../target/${{ matrix.target }}/release/bundle/nsis' -Filter '*-setup.exe' -File)
+            ../../scripts/release/sign.ps1 -Path $installers.FullName -VerifyOnly
+          } finally {
+            Remove-Item Env:QW_SIGN_PFX -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $pfx -Force -ErrorAction SilentlyContinue
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: installer-${{ matrix.arch }}
@@ -85,5 +98,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          $config = Get-Content -Raw apps/desktop/src-tauri/tauri.conf.json | ConvertFrom-Json
+          if ($env:GITHUB_REF_NAME -ne "v$($config.version)") { throw 'The tag must match the installer version.' }
+          $notes = "docs/releases/$($config.version).md"
+          if (!(Test-Path -LiteralPath $notes -PathType Leaf)) { throw "Missing release notes: $notes" }
           $files = @(Get-ChildItem dist -Recurse -Filter '*-setup.exe').FullName + 'dist/SHA256SUMS.txt' + 'sbom/rust-sbom.json' + 'sbom/npm-sbom.json'
-          gh release create $env:GITHUB_REF_NAME --draft --generate-notes @files
+          gh release create $env:GITHUB_REF_NAME --draft --verify-tag --notes-file $notes @files

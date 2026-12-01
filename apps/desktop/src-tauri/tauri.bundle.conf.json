@@ -4,7 +4,8 @@
     "externalBin": ["staging/quirewise-worker"],
     "resources": {
       "staging/native/pdfium/": "native/pdfium/",
-      "staging/native/qpdf/": "native/qpdf/"
+      "staging/native/qpdf/": "native/qpdf/",
+      "staging/Release Notes.md": "Release Notes.md"
     }
   }
 }

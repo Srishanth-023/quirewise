@@ -31,6 +31,7 @@ $null = New-Item -ItemType Directory -Force $folder
 Copy-Item $app (Join-Path $folder 'quirewise.exe')
 Copy-Item $worker (Join-Path $folder 'quirewise-worker.exe')
 Copy-Item (Join-Path $stage 'native') (Join-Path $folder 'native') -Recurse
+Copy-Item -LiteralPath (Join-Path $stage 'Release Notes.md') -Destination $folder
 foreach ($doc in 'LICENSE', 'docs/legal/THIRD_PARTY_NOTICES.md', 'docs/legal/PRIVACY.md', 'docs/legal/TERMS.md') {
     Copy-Item (Join-Path $root $doc) $folder
 }

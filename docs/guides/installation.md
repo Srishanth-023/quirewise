@@ -16,7 +16,7 @@ cd apps/desktop
 
 `stage-installer.ps1` builds the worker in release mode and collects it, `pdfium.dll` and `qpdf` into `apps/desktop/src-tauri/staging`. `tauri.bundle.conf.json` adds those files to the bundle (the worker as a sidecar, renamed to `quirewise-worker.exe` next to the app; the engines under `native\`). The base `tauri.conf.json` does not list them, so `cargo check`, clippy and development builds work without staging.
 
-Installed layout: `quirewise.exe`, `quirewise-worker.exe`, `native\pdfium\pdfium.dll`, `native\qpdf\qpdf.exe` and its libraries. LibreOffice, Tesseract, veraPDF, llama.cpp and the models are not part of the installer: they are components the person adds in Settings (`docs/guides/components.md`).
+Installed layout: `quirewise.exe`, `quirewise-worker.exe`, `Release Notes.md`, `native\pdfium\pdfium.dll`, `native\qpdf\qpdf.exe` and its libraries. LibreOffice, Tesseract, veraPDF, llama.cpp and the models are optional components available in Settings (`docs/guides/components.md`).
 
 ## Portable mode
 
@@ -28,8 +28,16 @@ Settings, Explorer menu. See ADR-0012. The installer's uninstaller removes it.
 
 ## Signing and release
 
-`scripts/release/sign.ps1` signs every exe, dll and installer with Azure Trusted Signing (`QW_SIGN_ENDPOINT`) or a certificate file (`QW_SIGN_PFX`); the secrets come from the environment and are never printed. `.github/workflows/release.yml` builds both architectures on a tag, signs, writes the SBOM and SHA-256 sums, and creates a draft release. The signing certificate, the signing service and the component manifest key are the owner's to provide (open questions 88 and 91); nothing in the repository holds them.
+Use a publisher's code-signing certificate and Windows SDK SignTool. Quirewise supports these signing configurations through environment variables.
+
+- For a certificate in Personal (`My`) or a hardware token, set `QW_SIGN_CERT_THUMBPRINT`. The script looks in Current User by default. Set `QW_SIGN_CERT_STORE=LocalMachine` for Machine Personal. The key provider handles any token PIN prompt.
+- For a local certificate file, set `QW_SIGN_PFX` to its path and `QW_SIGN_PFX_PASSWORD` if needed.
+- For Microsoft Artifact Signing, set `QW_SIGN_DLIB` and `QW_SIGN_METADATA` to the signing client DLL and service metadata file, and sign in to the provider separately.
+
+Run `build-msi.ps1 -Sign` for an MSI. For NSIS, add `--config src-tauri/tauri.sign.conf.json` to the Tauri build command above. Tauri signs the Quirewise executables before embedding them and signs the finished installer. The signing script verifies each signature against Windows Authenticode policy and requires a timestamp. Set `QW_SIGN_TIMESTAMP_URL` to use a specific RFC 3161 timestamp service.
+
+The hosted release workflow reads `QW_SIGN_PFX_BASE64` and `QW_SIGN_PFX_PASSWORD` from repository secrets. It verifies the installers for both architectures before uploading them. It uses `docs/releases/<version>.md` for the GitHub draft body, generates the SBOM and publishes SHA-256 sums with the draft. Match the tag to the version in `tauri.conf.json` and write the notes before staging the build. The component manifest uses its own signing key.
 
 ## MSI
 
-`build-msi.ps1` in the repository root runs the whole chain (fetch engines, stage, `tauri build --bundles msi`) and copies the result to `dist\`. Use `-Target aarch64-pc-windows-msvc` for arm64. Tauri downloads the WiX toolset on the first run. The .msi does not remove the Explorer menu on uninstall (only the NSIS uninstaller does); turn it off in Settings first.
+`build-msi.ps1` in the repository root fetches the engines, stages the installer, and copies the MSI and versioned release notes to `release\`. Set `-OutDir` to choose a different folder. Use `-Target aarch64-pc-windows-msvc` for arm64. Tauri downloads the WiX toolset on the first run. Remove the Explorer menu from Settings before uninstalling the MSI.

@@ -26,6 +26,7 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ### Changed
 
+- Windows installers use Quirewise artwork on the welcome, completion and intermediate pages. Versioned release notes ship with the installers and are used by the GitHub draft workflow. Release builds sign Quirewise executables before packaging and verify the finished installer before distributing it.
 - Redesigned the desktop workspace with a white and red default theme, searchable task categories, quick tools, contextual options and an always-visible status bar. Dark and Windows system appearance remain available in Settings.
 
 ### Fixed

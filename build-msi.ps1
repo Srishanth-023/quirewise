@@ -1,11 +1,12 @@
 <#
 .SYNOPSIS
-  Builds the Quirewise .msi installer (WiX) and copies it to .\dist.
+  Builds the Quirewise .msi installer (WiX) and copies it to .\release.
 .DESCRIPTION
   Fetches the PDF engines when vendor\ lacks them, stages the worker and engines
   (scripts/package/stage-installer.ps1), builds the UI and the app, and bundles an .msi with
   src-tauri\tauri.bundle.conf.json. Tauri downloads the WiX toolset on the first run.
-  Run from any folder: .\build-msi.ps1 [-Target aarch64-pc-windows-msvc] [-SkipStage] [-Quick] [-WixZip <path>]
+  Run from any folder: .\build-msi.ps1 [-Target aarch64-pc-windows-msvc] [-SkipStage] [-Quick] [-WixZip <path>] [-Sign] [-OutDir <path>]
+  -Sign requires a configured Authenticode credential and verifies the resulting MSI before copying it.
   Tauri downloads the WiX toolset itself, which can time out. Pass the zip you downloaded from
   https://github.com/wixtoolset/wix3/releases/download/wix3141rtm/wix314-binaries.zip and it is
   unpacked for Tauri after its SHA-256 is checked.
@@ -20,10 +21,14 @@ param(
     [string]$Target = 'x86_64-pc-windows-msvc',
     [switch]$SkipStage,
     [switch]$Quick,
-    [string]$WixZip
+    [string]$WixZip,
+    [switch]$Sign,
+    [string]$OutDir = (Join-Path $PSScriptRoot 'release')
 )
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
+$signer = Join-Path $root 'scripts/release/sign.ps1'
+if ($Sign) { & $signer -CheckConfiguration }
 if ($Quick) {
     # Same `release` folder, so staging and the bundler work unchanged.
     $env:CARGO_PROFILE_RELEASE_LTO = 'off'
@@ -42,6 +47,10 @@ if ($WixZip) {
 $arch = if ($Target -like 'aarch64*') { 'arm64' } else { 'x64' }
 $desktop = Join-Path $root 'apps/desktop'
 $tauri = Join-Path $desktop 'ui/node_modules/.bin/tauri.cmd'
+$stage = Join-Path $desktop 'src-tauri/staging'
+$appConfig = Get-Content -Raw -LiteralPath (Join-Path $desktop 'src-tauri/tauri.conf.json') | ConvertFrom-Json
+$releaseNotes = Join-Path $root "docs/releases/$($appConfig.version).md"
+if (-not (Test-Path -LiteralPath $releaseNotes -PathType Leaf)) { throw "Release notes are missing: $releaseNotes" }
 
 if (-not (Test-Path $tauri)) {
     Push-Location (Join-Path $desktop 'ui')
@@ -54,21 +63,36 @@ if (-not $SkipStage) {
         & (Join-Path $root "scripts/fetch/$fetch") -Arch $arch
     }
     & (Join-Path $root 'scripts/package/stage-installer.ps1') -Target $Target
+} else {
+    $stagedNotes = Join-Path $stage 'Release Notes.md'
+    if (!(Test-Path -LiteralPath $stagedNotes -PathType Leaf) -or
+        (Get-FileHash -LiteralPath $stagedNotes).Hash -ne (Get-FileHash -LiteralPath $releaseNotes).Hash) {
+        throw 'Staged release notes are missing or outdated. Run without -SkipStage to refresh them.'
+    }
 }
 
 # The Tauri CLI finds the project only when started from apps/desktop.
+$config = @('--config', 'src-tauri/tauri.bundle.conf.json')
+if ($Sign) { $config += '--config', 'src-tauri/tauri.sign.conf.json' }
 Push-Location $desktop
 try {
-    & $tauri build --target $Target --bundles msi --config src-tauri/tauri.bundle.conf.json
+    & $tauri build --target $Target --bundles msi @config -- --locked
     if ($LASTEXITCODE -ne 0) { throw 'tauri build failed.' }
 } finally {
     Pop-Location
-    Remove-Item -Recurse -Force (Join-Path $desktop 'src-tauri/staging') -ErrorAction SilentlyContinue
+    if (!$SkipStage -and (Test-Path -LiteralPath $stage)) {
+        $resolvedStage = (Resolve-Path -LiteralPath $stage).ProviderPath
+        if ($resolvedStage -eq $stage -and !((Get-Item -LiteralPath $stage).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            Remove-Item -LiteralPath $resolvedStage -Recurse -Force
+        }
+    }
 }
 
-$dist = Join-Path $root 'release'
-New-Item -ItemType Directory -Force $dist | Out-Null
-$msi = Get-ChildItem (Join-Path $root "target/$Target/release/bundle/msi") -Filter *.msi
+$msi = @(Get-ChildItem (Join-Path $root "target/$Target/release/bundle/msi") -File -Filter "Quirewise_$($appConfig.version)_$($arch)_*.msi")
 if (-not $msi) { throw 'No .msi was produced.' }
-$msi | Copy-Item -Destination $dist -Force
-$msi | ForEach-Object { '{0}  {1:N1} MB' -f (Join-Path $dist $_.Name), ($_.Length / 1MB) }
+if ($Sign) { & $signer -Path $msi.FullName -VerifyOnly }
+New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+$msi | Copy-Item -Destination $OutDir -Force
+Copy-Item -LiteralPath $releaseNotes `
+    -Destination (Join-Path $OutDir "Quirewise-$($appConfig.version)-release-notes.md") -Force
+$msi | ForEach-Object { '{0}  {1:N1} MB' -f (Join-Path $OutDir $_.Name), ($_.Length / 1MB) }

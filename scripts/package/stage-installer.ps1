@@ -7,6 +7,7 @@
     quirewise-worker-<target>.exe   the sidecar Tauri renames to quirewise-worker.exe on install
     native/pdfium/                  pdfium.dll and its licenses
     native/qpdf/                    qpdf.exe, its library and the Visual C++ runtime it needs
+    Release Notes.md               notes for the installer version
   The folders come from vendor/, which the fetch scripts fill with pinned, hash-checked downloads.
 #>
 [CmdletBinding()]
@@ -20,10 +21,16 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $arch = if ($Target -like 'aarch64*') { 'arm64' } else { 'x64' }
 $stage = Join-Path $root 'apps/desktop/src-tauri/staging'
+$config = Get-Content -Raw -LiteralPath (Join-Path $root 'apps/desktop/src-tauri/tauri.conf.json') | ConvertFrom-Json
+$releaseNotes = Join-Path $root "docs/releases/$($config.version).md"
+if (-not (Test-Path -LiteralPath $releaseNotes -PathType Leaf)) { throw "Release notes are missing: $releaseNotes" }
 
 if (-not $SkipBuild) {
-    cargo build --release --locked -p quirewise-worker --target $Target
-    if ($LASTEXITCODE -ne 0) { throw 'Building the worker failed.' }
+    Push-Location $root
+    try {
+        cargo build --release --locked -p quirewise-worker --target $Target
+        if ($LASTEXITCODE -ne 0) { throw 'Building the worker failed.' }
+    } finally { Pop-Location }
 }
 $worker = Join-Path $root "target/$Target/release/quirewise-worker.exe"
 if (-not (Test-Path $worker)) { throw "Worker not found: $worker" }
@@ -34,10 +41,17 @@ if (-not (Test-Path (Join-Path $pdfium 'bin/pdfium.dll'))) { throw "pdfium is mi
 if (-not $qpdfVersions) { throw "qpdf is missing for $arch. Run scripts/fetch/fetch-qpdf.ps1." }
 $qpdfBin = Join-Path ($qpdfVersions | Select-Object -First 1).FullName 'bin'
 
-if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
+if (Test-Path -LiteralPath $stage) {
+    $resolvedStage = (Resolve-Path -LiteralPath $stage).ProviderPath
+    if ($resolvedStage -ne $stage -or (Get-Item -LiteralPath $stage).Attributes -band [IO.FileAttributes]::ReparsePoint) {
+        throw "Unexpected installer staging path: $resolvedStage"
+    }
+    Remove-Item -LiteralPath $resolvedStage -Recurse -Force
+}
 $null = New-Item -ItemType Directory -Force $stage, "$stage/native/pdfium", "$stage/native/qpdf"
 
 Copy-Item $worker (Join-Path $stage "quirewise-worker-$Target.exe")
+Copy-Item -LiteralPath $releaseNotes -Destination (Join-Path $stage 'Release Notes.md')
 Copy-Item (Join-Path $pdfium 'bin/pdfium.dll') "$stage/native/pdfium/"
 foreach ($license in 'LICENSE', 'licenses') {
     $path = Join-Path $pdfium $license

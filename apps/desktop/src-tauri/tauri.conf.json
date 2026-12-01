@@ -43,7 +43,18 @@
     "license": "../../../LICENSE",
     "windows": {
       "webviewInstallMode": { "type": "downloadBootstrapper" },
-      "nsis": { "installMode": "currentUser", "installerHooks": "installer/hooks.nsh" }
+      "wix": {
+        "dialogImagePath": "installer/wix-dialog.bmp",
+        "bannerPath": "installer/wix-banner.bmp"
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "installerHooks": "installer/hooks.nsh",
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico",
+        "sidebarImage": "installer/nsis-sidebar.bmp",
+        "headerImage": "installer/nsis-header.bmp"
+      }
     }
   }
 }
