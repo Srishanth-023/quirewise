@@ -6,7 +6,7 @@ use application::{
 };
 use domain::naming::OutputNamingPattern;
 use domain::{DomainError, ToolId, ToolOptions};
-use infrastructure::queue::{BatchObserver, BatchRequest, JobQueue};
+use infrastructure::queue::{BatchObserver, BatchRequest, DeliveryMode, JobQueue};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -88,6 +88,7 @@ pub fn run_tool(
         naming_pattern: OutputNamingPattern::default(),
         without_files,
         recipe: None,
+        delivery: DeliveryMode::Direct,
     };
     let report =
         JobQueue::new(runner, slots).run(&request, &application::CancellationToken::new(), &Silent);
@@ -164,6 +165,7 @@ pub fn run_recipe(runner: Arc<dyn UnitRunner>, args: RecipeArgs<'_>) -> Result<S
             recipe: file.recipe,
             temp_dir: temp.clone(),
         }),
+        delivery: DeliveryMode::Direct,
     };
     let cores = std::thread::available_parallelism().map_or(2, usize::from);
     let slots = domain::settings::Settings::default().heavy_job_slots(cores);

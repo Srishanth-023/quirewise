@@ -1,10 +1,19 @@
 import type { UnlistenFn } from '@tauri-apps/api/event';
 import { ipc, onBatchEvent, toAppError, type BatchEvent } from '../ipc/client';
-import type { JobStatus, OutputArtifact, ToolDescriptor } from '../ipc/generated';
+import type { JobStatus, ToolDescriptor } from '../ipc/generated';
+import {
+  applyDownloads,
+  pendingDownloadPaths,
+  performDownload,
+  toTrackedOutputs,
+  uniqueOutputs,
+  type TrackedOutput,
+} from '../features/queue/results';
 import { files } from './files.svelte';
 import { organizer } from '../features/organize/organizer.svelte';
 import { toolOptions } from './options.svelte';
 import { runsWithoutFiles } from '../forms/toolForms';
+import { settings } from './settings.svelte';
 import { toasts } from './toasts.svelte';
 
 /**
@@ -15,13 +24,14 @@ class Jobs {
   current = $state<number | null>(null);
   running = $state(false);
   cancelling = $state(false);
+  downloading = $state(false);
   startFailed = $state(false);
   status = $state<JobStatus | null>(null);
   /** Result files of the last finished job, for the completion panel. */
-  results = $state<OutputArtifact[]>([]);
+  results = $state<TrackedOutput[]>([]);
   #unitFiles: number[][] = [];
   /** Results of runs that had no file to attach them to, such as a printed web address. */
-  #extra: OutputArtifact[] = [];
+  #extra: TrackedOutput[] = [];
   #listener: Promise<UnlistenFn> | undefined;
   #earlyEvents: BatchEvent[] | null = null;
 
@@ -58,6 +68,7 @@ class Jobs {
     files.resetStatuses();
     this.results = [];
     this.current = null;
+    this.downloading = false;
     this.startFailed = false;
     this.status = 'running';
     this.running = true;
@@ -75,6 +86,7 @@ class Jobs {
         inputs: entries.map((e) => ({ path: e.path, password: files.passwordFor(e.id) })),
         output_dir: null,
         naming_pattern: null,
+        auto_download: settings.value?.auto_download ?? false,
       });
       for (const event of early) this.#apply(event);
     } catch (error) {
@@ -118,6 +130,25 @@ class Jobs {
     );
   }
 
+  /** Saves staged outputs from this job into the user's Downloads folder. */
+  async download(paths?: string[]): Promise<void> {
+    const targets = paths ?? pendingDownloadPaths(this.results);
+    if (targets.length === 0 || this.downloading) return;
+    this.downloading = true;
+    try {
+      const downloaded = await performDownload(targets);
+      if (!downloaded) return;
+      this.#extra = applyDownloads(this.#extra, downloaded);
+      for (const entry of files.entries) {
+        const updated = applyDownloads(entry.outputs, downloaded);
+        if (updated !== entry.outputs) files.patch(entry.id, { outputs: updated });
+      }
+      this.results = applyDownloads(this.results, downloaded);
+    } finally {
+      this.downloading = false;
+    }
+  }
+
   #apply(event: BatchEvent): void {
     if (event.job !== this.current) return;
     const ids = this.#unitFiles[event.type === 'job-finished' ? 0 : event.unit] ?? [];
@@ -127,25 +158,27 @@ class Jobs {
           files.patch(id, { status: 'running', progress: { done: event.done, total: event.total } });
         }
         break;
-      case 'unit-finished':
+      case 'unit-finished': {
+        const outputs = toTrackedOutputs(event.outputs, event.saved ?? false);
         if (ids.length === 0) {
-          this.#extra = [...this.#extra, ...event.outputs];
+          this.#extra = [...this.#extra, ...outputs];
           if (event.error) toasts.error(event.error);
         }
         for (const id of ids) {
           files.patch(id, {
             status: event.status,
             error: event.error ?? undefined,
-            outputs: event.outputs,
+            outputs,
             progress: undefined,
           });
         }
         break;
+      }
       case 'job-finished':
         this.running = false;
         this.cancelling = false;
         this.status = event.status;
-        this.results = [...files.entries.flatMap((e) => e.outputs), ...this.#extra];
+        this.results = uniqueOutputs([...files.entries.flatMap((e) => e.outputs), ...this.#extra]);
         break;
     }
   }

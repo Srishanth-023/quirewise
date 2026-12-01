@@ -87,6 +87,22 @@ impl AppPaths {
     }
 }
 
+/// Resolves the Downloads folder from environment variables (`USERPROFILE` on Windows, `HOME`
+/// elsewhere). Desktop callers prefer the OS Known Folder first and fall back to this.
+pub fn resolve_downloads_dir(env: &dyn Fn(&str) -> Option<String>) -> Result<PathBuf, AppError> {
+    let home = env("USERPROFILE")
+        .filter(|v| !v.is_empty())
+        .or_else(|| env("HOME").filter(|v| !v.is_empty()))
+        .map(PathBuf::from)
+        .ok_or_else(|| AppError::internal("finding the Downloads folder"))?;
+    Ok(home.join("Downloads"))
+}
+
+/// Default Downloads folder from the process environment.
+pub fn default_downloads_dir() -> Result<PathBuf, AppError> {
+    resolve_downloads_dir(&|name| std::env::var(name).ok())
+}
+
 /// A scratch folder for one app session, deleted when dropped.
 #[derive(Debug)]
 pub struct TempSession {
@@ -180,6 +196,23 @@ mod tests {
     fn missing_environment_is_an_error_not_a_panic() {
         assert!(AppPaths::resolve(&|_| None, Path::new("x"), false).is_err());
         assert!(AppPaths::resolve(&|_| Some(String::new()), Path::new("x"), false).is_err());
+        assert!(resolve_downloads_dir(&|_| None).is_err());
+    }
+
+    #[test]
+    fn downloads_dir_uses_user_profile_then_home() {
+        let win = resolve_downloads_dir(&|k| match k {
+            "USERPROFILE" => Some(r"C:\Users\ada".to_owned()),
+            _ => None,
+        })
+        .unwrap();
+        assert_eq!(win, Path::new(r"C:\Users\ada\Downloads"));
+        let posix = resolve_downloads_dir(&|k| match k {
+            "HOME" => Some("/home/ada".to_owned()),
+            _ => None,
+        })
+        .unwrap();
+        assert_eq!(posix, Path::new("/home/ada/Downloads"));
     }
 
     #[test]

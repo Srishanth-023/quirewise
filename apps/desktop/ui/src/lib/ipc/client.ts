@@ -8,6 +8,7 @@ import type {
   ComponentEntry,
   ComponentProgress,
   DocumentReport,
+  DownloadedOutput,
   DropAnalysis,
   FieldSuggestion,
   FormField,
@@ -39,6 +40,7 @@ export type {
   ComponentEntry,
   ComponentProgress,
   DocumentReport,
+  DownloadedOutput,
   DropAnalysis,
   FieldSuggestion,
   FormField,
@@ -133,6 +135,7 @@ export const ipc = {
   retryFailed: (job: number) => call<void>('retry_failed', { job }),
   openOutput: (path: string) => call<void>('open_output', { path }),
   revealOutput: (path: string) => call<void>('reveal_output', { path }),
+  downloadOutputs: (paths: string[]) => call<DownloadedOutput[]>('download_outputs', { paths }),
   ocrLanguages: () => call<string[]>('ocr_languages'),
   editorFonts: () => call<string[]>('editor_fonts'),
   formFields: (path: string, password: string | null) =>

@@ -2,7 +2,7 @@
 // It is imported behind `import.meta.env.DEV` in main.ts and never reaches a production build.
 // Page images are a real PDFium render (made with `qw thumbnail`), not drawn art.
 import samplePage from './sample-page.png?inline';
-import type { BatchEvent } from '../lib/ipc/generated';
+import type { BatchEvent, Settings } from '../lib/ipc/generated';
 import {
   byTextSchema,
   everyNSchema,
@@ -17,6 +17,12 @@ const listeners = new Map<string, Map<number, Handler>>();
 const callbacks = new Map<number, Handler>();
 let nextCallback = 1;
 let nextJob = 1;
+let mockSettings: Settings = {
+  version: 2,
+  theme: 'light',
+  remember_recent_files: true,
+  auto_download: false,
+};
 
 function emit(event: string, payload: unknown): void {
   for (const [id, handler] of listeners.get(event) ?? []) handler({ event, id, payload });
@@ -133,10 +139,12 @@ async function invoke(cmd: string, args: Record<string, unknown> = {}): Promise<
     case 'recent_add':
     case 'recent_clear':
     case 'save_settings':
+      mockSettings = { ...mockSettings, ...(args.settings as Settings) };
+      return null;
     case 'retry_failed':
       return null;
     case 'get_settings':
-      return { version: 1, theme: 'light', remember_recent_files: true };
+      return mockSettings;
     case 'scan_available':
     case 'explorer_status':
       return false;
@@ -146,7 +154,9 @@ async function invoke(cmd: string, args: Record<string, unknown> = {}): Promise<
       return { default_model: '', default_ollama_url: '', languages: [], models: [] };
     case 'run_batch': {
       const job = nextJob++;
-      const inputs = (args.request as { inputs: { path: string }[] }).inputs;
+      const req = args.request as { inputs: { path: string }[]; auto_download?: boolean | null };
+      const inputs = req.inputs;
+      const saved = req.auto_download ?? mockSettings.auto_download ?? false;
       inputs.forEach((input, unit) => {
         let done = 0;
         const timer = setInterval(() => {
@@ -154,13 +164,18 @@ async function invoke(cmd: string, args: Record<string, unknown> = {}): Promise<
           emit('batch', { type: 'progress', job, unit, done, total: 12 } satisfies BatchEvent);
           if (done >= 12) {
             clearInterval(timer);
+            const name = (input.path.split(/[\\/]/).pop() ?? 'output.pdf').replace('.pdf', ' (rotated).pdf');
+            const outPath = saved
+              ? `C:\\Users\\Demo\\Downloads\\${name}`
+              : `C:\\Users\\Demo\\AppData\\Local\\Temp\\Quirewise\\staged\\job-${job}\\u${unit}\\${name}`;
             emit('batch', {
               type: 'unit-finished',
               job,
               unit,
               status: 'done',
               error: null,
-              outputs: [{ path: input.path.replace('.pdf', ' (rotated).pdf'), pages: 12, bytes: 1 }],
+              saved,
+              outputs: [{ path: outPath, pages: 12, bytes: 1 }],
             } satisfies BatchEvent);
             if (unit === inputs.length - 1) {
               setTimeout(() => emit('batch', { type: 'job-finished', job, status: 'completed' } satisfies BatchEvent), 50);
@@ -169,6 +184,13 @@ async function invoke(cmd: string, args: Record<string, unknown> = {}): Promise<
         }, 250);
       });
       return job;
+    }
+    case 'download_outputs': {
+      const paths = (args.paths as string[]) ?? [];
+      return paths.map((source) => ({
+        source,
+        path: `C:\\Users\\Demo\\Downloads\\${source.split(/[\\/]/).pop() ?? 'output.pdf'}`,
+      }));
     }
     case 'cancel_job':
       return true;

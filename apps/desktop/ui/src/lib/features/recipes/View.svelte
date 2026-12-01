@@ -7,7 +7,9 @@
   import SchemaForm from '../../forms/SchemaForm.svelte';
   import { tools, toolName } from '../../stores/tools.svelte';
   import { ipc, toAppError } from '../../ipc/client';
+  import { settings } from '../../stores/settings.svelte';
   import { toasts } from '../../stores/toasts.svelte';
+  import ResultsList from '../queue/ResultsList.svelte';
   import { recipes } from './recipes.svelte';
   import { baseName } from './model';
 
@@ -49,6 +51,10 @@
     } catch (error) {
       toasts.error(toAppError(error));
     }
+  }
+
+  function onAutoDownload(event: Event): void {
+    void settings.update({ auto_download: (event.currentTarget as HTMLInputElement).checked });
   }
 
   async function commitRename(): Promise<void> {
@@ -207,6 +213,17 @@
         <p class="muted">
           {recipes.outputDir ? t('recipes.outputIs', { path: recipes.outputDir }) : t('recipes.outputNextToSource')}
         </p>
+        {#if !recipes.outputDir && settings.value}
+          <label class="check">
+            <input
+              type="checkbox"
+              checked={settings.value.auto_download ?? false}
+              onchange={onAutoDownload}
+              disabled={recipes.running}
+            />
+            {t('queue.autoDownload')}
+          </label>
+        {/if}
 
         <div class="actions">
           {#if recipes.running}
@@ -245,15 +262,16 @@
         {/if}
 
         {#if !recipes.running && resultFiles.length > 0}
-          <ul class="saved" aria-label={t('result.title')}>
-            {#each resultFiles as result (result.path)}
-              <li>
-                <span>{t('result.saved', { name: baseName(result.path) })}</span>
-                <Button onclick={() => void openOutput(ipc.openOutput, result.path)}>{t('result.open')}</Button>
-                <Button onclick={() => void openOutput(ipc.revealOutput, result.path)}>{t('result.reveal')}</Button>
-              </li>
-            {/each}
-          </ul>
+          <ResultsList
+            results={resultFiles}
+            downloading={recipes.downloading}
+            customDir={recipes.outputDir}
+            headingLevel={3}
+            titleId="recipe-result-title"
+            ondownload={(paths) => void recipes.download(paths)}
+            onopen={(path) => void openOutput(ipc.openOutput, path)}
+            onreveal={(path) => void openOutput(ipc.revealOutput, path)}
+          />
         {/if}
       </section>
     {/if}
@@ -323,8 +341,7 @@
   .steps,
   .list,
   .paths,
-  .results,
-  .saved {
+  .results {
     list-style: none;
     margin: 0;
     padding: 0;
@@ -397,8 +414,7 @@
     min-width: 0;
     overflow-wrap: anywhere;
   }
-  .paths > li,
-  .saved > li {
+  .paths > li {
     display: flex;
     align-items: center;
     gap: var(--space-3);

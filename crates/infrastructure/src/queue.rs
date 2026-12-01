@@ -13,7 +13,20 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use crate::file_store::AtomicFileStore;
+use crate::file_store::{AtomicFileStore, copy_unique_to_dir};
+use crate::paths::default_downloads_dir;
+
+/// How outputs produced by a batch are delivered after each unit finishes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum DeliveryMode {
+    /// Already written directly to the caller's target folder (CLI, custom recipe folder).
+    #[default]
+    Direct,
+    /// Written into a per-unit staging folder; wait for explicit download into Downloads.
+    StageOnly,
+    /// Written into a per-unit staging folder, then automatically copied into Downloads.
+    AutoDownload,
+}
 
 /// A chain of steps that replaces the single tool of a batch.
 #[derive(Debug, Clone)]
@@ -45,6 +58,8 @@ pub struct BatchRequest {
     /// When set, each file runs through this recipe and `tool` and `options` only describe its
     /// first step.
     pub recipe: Option<RecipeRun>,
+    /// Where outputs go after each unit finishes (`Direct`, `StageOnly`, or `AutoDownload`).
+    pub delivery: DeliveryMode,
 }
 
 impl BatchRequest {
@@ -80,6 +95,8 @@ impl ProgressSink for UnitProgress<'_> {
 pub struct JobQueue {
     runner: Arc<dyn UnitRunner>,
     slots: usize,
+    downloads_dir: Option<PathBuf>,
+    download_lock: Arc<Mutex<()>>,
 }
 
 impl JobQueue {
@@ -88,6 +105,23 @@ impl JobQueue {
         Self {
             runner,
             slots: slots.max(1),
+            downloads_dir: None,
+            download_lock: Arc::new(Mutex::new(())),
+        }
+    }
+
+    /// Creates a queue that delivers `AutoDownload` outputs into `downloads_dir`.
+    pub fn with_downloads(
+        runner: Arc<dyn UnitRunner>,
+        slots: usize,
+        downloads_dir: PathBuf,
+        download_lock: Arc<Mutex<()>>,
+    ) -> Self {
+        Self {
+            runner,
+            slots: slots.max(1),
+            downloads_dir: Some(downloads_dir),
+            download_lock,
         }
     }
 
@@ -152,7 +186,12 @@ impl JobQueue {
                         let result = if cancel.is_cancelled() {
                             Err(AppError::cancelled())
                         } else {
-                            self.run_one(request, tool, inputs, unit, cancel, observer)
+                            let ran = self.run_one(request, tool, inputs, unit, cancel, observer);
+                            if request.delivery == DeliveryMode::AutoDownload {
+                                ran.and_then(|outputs| self.deliver_to_downloads(outputs))
+                            } else {
+                                ran
+                            }
                         };
                         let finished = {
                             let mut guard = shared.lock().unwrap_or_else(PoisonError::into_inner);
@@ -174,6 +213,35 @@ impl JobQueue {
         shared.into_inner().unwrap_or_else(PoisonError::into_inner)
     }
 
+    fn deliver_to_downloads(
+        &self,
+        outputs: Vec<application::OutputArtifact>,
+    ) -> Result<Vec<application::OutputArtifact>, AppError> {
+        if outputs.is_empty() {
+            return Ok(outputs);
+        }
+        let dir = match &self.downloads_dir {
+            Some(dir) => dir.clone(),
+            None => default_downloads_dir()?,
+        };
+        let _guard = self
+            .download_lock
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let mut staged = Vec::with_capacity(outputs.len());
+        let mut delivered = Vec::with_capacity(outputs.len());
+        for mut artifact in outputs {
+            let dest = copy_unique_to_dir(&dir, &artifact.path)?;
+            staged.push(artifact.path);
+            artifact.path = dest;
+            delivered.push(artifact);
+        }
+        for path in staged {
+            let _ = std::fs::remove_file(path);
+        }
+        Ok(delivered)
+    }
+
     fn run_one(
         &self,
         request: &BatchRequest,
@@ -184,6 +252,13 @@ impl JobQueue {
         observer: &dyn BatchObserver,
     ) -> Result<Vec<application::OutputArtifact>, AppError> {
         let progress = UnitProgress { unit, observer };
+        let unit_output_dir = match (&request.output_dir, request.delivery) {
+            (Some(dir), DeliveryMode::Direct) => Some(dir.clone()),
+            (Some(dir), DeliveryMode::StageOnly | DeliveryMode::AutoDownload) => {
+                Some(dir.join(format!("u{unit}")))
+            }
+            (None, _) => None,
+        };
         if let Some(run) = &request.recipe {
             let Some(input) = inputs.first() else {
                 return Err(AppError::internal("starting the recipe"));
@@ -191,7 +266,7 @@ impl JobQueue {
             let unit = application::recipe::RecipeUnit {
                 recipe: &run.recipe,
                 input: input.clone(),
-                output_dir: request.output_dir.clone(),
+                output_dir: unit_output_dir,
                 naming_pattern: request.naming_pattern.clone(),
                 temp_dir: &run.temp_dir,
             };
@@ -210,7 +285,7 @@ impl JobQueue {
             tool,
             options: request.options.clone(),
             inputs: inputs.to_vec(),
-            output_dir: request.output_dir.clone(),
+            output_dir: unit_output_dir,
             naming_pattern: request.naming_pattern.clone(),
         };
         // A panicking engine must fail one file, not the whole batch.
@@ -288,6 +363,7 @@ mod tests {
             output_dir: None,
             naming_pattern: OutputNamingPattern::default(),
             recipe: None,
+            delivery: DeliveryMode::Direct,
         }
     }
 

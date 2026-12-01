@@ -21,7 +21,8 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let sink = Arc::new(TauriSink::new(app.handle().clone()));
-            let state = AppState::build(sink).map_err(|e| e.to_string())?;
+            let downloads_dir = app.path().download_dir().ok();
+            let state = AppState::build(sink, downloads_dir).map_err(|e| e.to_string())?;
             app.manage(state);
             Ok(())
         })
@@ -80,6 +81,7 @@ fn main() {
             commands::components::component_remove,
             commands::system::open_output,
             commands::system::reveal_output,
+            commands::system::download_outputs,
         ])
         .run(tauri::generate_context!());
     if let Err(err) = result {

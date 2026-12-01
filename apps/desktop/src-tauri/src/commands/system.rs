@@ -112,3 +112,12 @@ pub fn reveal_output(
         .reveal_item_in_dir(&path)
         .map_err(|_| AppError::internal("showing the file"))
 }
+
+/// Saves ready result files into the user's Downloads folder without overwriting existing files.
+#[tauri::command(async)]
+pub fn download_outputs(
+    state: State<'_, AppState>,
+    paths: Vec<PathBuf>,
+) -> Result<Vec<application::dto::DownloadedOutput>, AppError> {
+    state.jobs.download_outputs(&paths)
+}

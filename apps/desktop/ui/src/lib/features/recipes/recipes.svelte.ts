@@ -1,10 +1,18 @@
 import type { UnlistenFn } from '@tauri-apps/api/event';
 import { t } from '../../i18n';
 import { ipc, onBatchEvent, toAppError, type AppError, type BatchEvent, type Recipe } from '../../ipc/client';
-import type { FileStatus, JobStatus, OutputArtifact } from '../../ipc/generated';
+import type { FileStatus, JobStatus } from '../../ipc/generated';
 import { ToolOptionsStore } from '../../stores/options.svelte';
+import { settings } from '../../stores/settings.svelte';
 import { toasts } from '../../stores/toasts.svelte';
 import { tools } from '../../stores/tools.svelte';
+import {
+  applyDownloads,
+  pendingDownloadPaths,
+  performDownload,
+  toTrackedOutputs,
+  type TrackedOutput,
+} from '../queue/results';
 import { addable, baseName, chainProblem, startsWithSource, type Roles } from './model';
 
 /** One step while the recipe is being edited. Each step keeps its own option values. */
@@ -27,7 +35,7 @@ export interface RunRow {
   name: string;
   status: FileStatus;
   error?: AppError;
-  outputs: OutputArtifact[];
+  outputs: TrackedOutput[];
   progress?: { done: number; total: number };
 }
 
@@ -47,6 +55,7 @@ class Recipes {
 
   rows = $state<RunRow[]>([]);
   running = $state(false);
+  downloading = $state(false);
   status = $state<JobStatus | null>(null);
   job = $state<number | null>(null);
 
@@ -259,6 +268,7 @@ class Recipes {
       }
       this.rows = inputs.map((path) => ({ path, name: baseName(path), status: 'pending', outputs: [] }));
       this.job = null;
+      this.downloading = false;
       this.status = 'running';
       await this.#listen();
       // Progress may arrive before the command response identifies this run.
@@ -270,6 +280,7 @@ class Recipes {
         folder: null,
         output_dir: this.outputDir,
         naming_pattern: null,
+        auto_download: settings.value?.auto_download ?? false,
       });
       for (const event of early) this.#apply(event);
     } catch (error) {
@@ -303,6 +314,23 @@ class Recipes {
     return this.rows.some((r) => ['wrong-password', 'damaged', 'out-of-range', 'failed'].includes(r.status));
   }
 
+  /** Saves ready staged recipe outputs into Downloads. */
+  async download(paths?: string[]): Promise<void> {
+    const targets = paths ?? pendingDownloadPaths(this.rows.flatMap((row) => row.outputs));
+    if (targets.length === 0 || this.downloading) return;
+    this.downloading = true;
+    try {
+      const downloaded = await performDownload(targets);
+      if (!downloaded) return;
+      for (const row of this.rows) {
+        const updated = applyDownloads(row.outputs, downloaded);
+        if (updated !== row.outputs) row.outputs = updated;
+      }
+    } finally {
+      this.downloading = false;
+    }
+  }
+
   #apply(event: BatchEvent): void {
     if (this.job === null || event.job !== this.job) return;
     if (event.type === 'job-finished') {
@@ -318,7 +346,7 @@ class Recipes {
     } else {
       row.status = event.status;
       row.error = event.error ?? undefined;
-      row.outputs = event.outputs;
+      row.outputs = toTrackedOutputs(event.outputs, event.saved ?? false);
       row.progress = undefined;
     }
   }

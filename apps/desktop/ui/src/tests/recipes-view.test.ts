@@ -20,6 +20,9 @@ const ipc = vi.hoisted(() => ({
   listTools: vi.fn(),
   openOutput: vi.fn(),
   revealOutput: vi.fn(),
+  downloadOutputs: vi.fn(),
+  getSettings: vi.fn(),
+  saveSettings: vi.fn(),
 }));
 const handlers = vi.hoisted(() => ({ batch: undefined as undefined | ((e: unknown) => void) }));
 
@@ -34,6 +37,7 @@ vi.mock('../lib/ipc/client', () => ({
 
 import View from '../lib/features/recipes/View.svelte';
 import { recipes } from '../lib/features/recipes/recipes.svelte';
+import { settings } from '../lib/stores/settings.svelte';
 import { tools } from '../lib/stores/tools.svelte';
 
 const saved = {
@@ -60,7 +64,14 @@ beforeEach(async () => {
     { tool: 'rotate', role: 'middle' },
     { tool: 'protect', role: 'last' },
   ]);
+  ipc.getSettings.mockResolvedValue({
+    version: 2,
+    theme: 'light',
+    remember_recent_files: true,
+    auto_download: false,
+  });
   await tools.load();
+  await settings.load();
 });
 
 async function violations(): Promise<string[]> {
@@ -140,7 +151,8 @@ describe('recipes screen', () => {
       unit: 0,
       status: 'done',
       error: null,
-      outputs: [{ path: 'C:\\in\\a (rotated).pdf', pages: 2, bytes: 10 }],
+      saved: false,
+      outputs: [{ path: 'C:\\Temp\\staged\\job-7\\u0\\a (rotated).pdf', pages: 2, bytes: 10 }],
     });
     handlers.batch?.({
       type: 'unit-finished',
@@ -155,11 +167,27 @@ describe('recipes screen', () => {
     handlers.batch?.({ type: 'job-finished', job: 99, status: 'completed' });
 
     await screen.findByText(/Step 1 \(rotate\): damaged/);
-    expect(screen.getByText('Saved a (rotated).pdf')).toBeTruthy();
+    expect(screen.getByText('Ready to download')).toBeTruthy();
+    expect(screen.getByText('a (rotated).pdf')).toBeTruthy();
+    expect(screen.getByText('Ready')).toBeTruthy();
     expect(screen.getByText('Finished: 1 file done, 1 not done.')).toBeTruthy();
     expect(recipes.hasFailures).toBe(true);
     expect(recipes.running).toBe(false);
     expect(await violations()).toEqual([]);
+
+    ipc.downloadOutputs.mockResolvedValue([
+      {
+        source: 'C:\\Temp\\staged\\job-7\\u0\\a (rotated).pdf',
+        path: 'C:\\Users\\Demo\\Downloads\\a (rotated).pdf',
+      },
+    ]);
+    await fireEvent.click(screen.getByRole('button', { name: 'Download' }));
+    await waitFor(() =>
+      expect(ipc.downloadOutputs).toHaveBeenCalledWith(['C:\\Temp\\staged\\job-7\\u0\\a (rotated).pdf']),
+    );
+    await screen.findByText('Saved results');
+    expect(screen.getByText('In Downloads')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Show in folder' })).toBeTruthy();
   });
 
   it('will not run with nothing to process', async () => {

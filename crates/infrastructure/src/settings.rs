@@ -33,6 +33,14 @@ fn migrate_step(table: &mut toml::Table, from: u32) -> u32 {
             table.insert("version".to_owned(), toml::Value::Integer(1));
             1
         }
+        // Version 1 files predate `auto_download` (off by default: wait for Download click).
+        1 => {
+            table
+                .entry("auto_download".to_owned())
+                .or_insert(toml::Value::Boolean(false));
+            table.insert("version".to_owned(), toml::Value::Integer(2));
+            2
+        }
         other => other + 1,
     }
 }
@@ -151,6 +159,15 @@ mod tests {
         let s = parse_settings("theme = \"light\"\n").unwrap();
         assert_eq!(s.version, CURRENT_SETTINGS_VERSION);
         assert_eq!(s.theme, ThemePreference::Light);
+        assert!(!s.auto_download);
+    }
+
+    #[test]
+    fn version_one_files_are_migrated() {
+        let s = parse_settings("version = 1\ntheme = \"dark\"\n").unwrap();
+        assert_eq!(s.version, CURRENT_SETTINGS_VERSION);
+        assert_eq!(s.theme, ThemePreference::Dark);
+        assert!(!s.auto_download);
     }
 
     #[test]

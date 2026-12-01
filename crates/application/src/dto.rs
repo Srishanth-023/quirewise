@@ -36,10 +36,13 @@ pub struct RunBatchRequest {
     pub options: ToolOptions,
     /// Files, in the order the user arranged them.
     pub inputs: Vec<InputRef>,
-    /// Output folder, or `None` for next to each source.
+    /// Output folder, or `None` to stage and deliver to Downloads.
     pub output_dir: Option<PathBuf>,
     /// Naming pattern, or `None` for the one in settings.
     pub naming_pattern: Option<String>,
+    /// Override for automatic saving to Downloads; `None` uses the saved setting.
+    #[serde(default)]
+    pub auto_download: Option<bool>,
 }
 
 /// Where one tool may sit in a recipe.
@@ -69,10 +72,13 @@ pub struct RunRecipeRequest {
     pub inputs: Vec<InputRef>,
     /// A folder to run it on, added to `inputs`.
     pub folder: Option<FolderRef>,
-    /// Output folder, or `None` for next to each source.
+    /// Output folder, or `None` to stage and deliver to Downloads.
     pub output_dir: Option<PathBuf>,
     /// Naming pattern, or `None` for the one in settings.
     pub naming_pattern: Option<String>,
+    /// Override for automatic saving to Downloads; `None` uses the saved setting.
+    #[serde(default)]
+    pub auto_download: Option<bool>,
 }
 
 /// What `classify_inputs` learned about one dropped path.
@@ -204,6 +210,10 @@ pub enum BatchEvent {
         error: Option<AppError>,
         /// Outputs, when it finished.
         outputs: Vec<OutputArtifact>,
+        /// True when outputs are already saved to their final destination (auto-download or
+        /// chosen output folder); false when staged waiting for Download.
+        #[serde(default)]
+        saved: bool,
     },
     /// The whole job finished.
     JobFinished {
@@ -231,6 +241,7 @@ pub struct IpcTypes {
     pub settings: Settings,
     pub app_error: AppError,
     pub output_artifact: OutputArtifact,
+    pub downloaded_output: DownloadedOutput,
     pub run_batch_request: RunBatchRequest,
     pub component_entry: domain::components::ComponentEntry,
     pub component_progress: ComponentProgress,
@@ -257,6 +268,15 @@ pub struct IpcTypes {
     pub run_recipe_request: RunRecipeRequest,
     pub explorer_item: domain::explorer::MenuItem,
     pub launch: domain::explorer::Launch,
+}
+
+/// Result of saving a staged output file into the Downloads folder.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct DownloadedOutput {
+    /// Original staged path that was requested.
+    pub source: PathBuf,
+    /// Final path where the file was saved in Downloads.
+    pub path: PathBuf,
 }
 
 /// What the tools that use the language model can be told to use.

@@ -2,6 +2,7 @@
   import { t } from '../../lib/i18n';
   import Icon from '../../lib/components/Icon.svelte';
   import { recipes } from '../../lib/features/recipes/recipes.svelte';
+  import { hasPendingDownloads } from '../../lib/features/queue/results';
   import { files } from '../../lib/stores/files.svelte';
   import { jobs } from '../../lib/stores/jobs.svelte';
 
@@ -37,7 +38,11 @@
     {#if jobs.running && progress && progress.total > 0}
       <span>{t('activity.progress', { done: progress.done, total: progress.total })}</span>
     {:else if !recipeStatus && jobs.results.length > 0 && (status === 'completed' || status === 'completed-with-errors' || status === 'cancelled')}
-      <span>{t('activity.outputs', { count: jobs.results.length })}</span>
+      <span>
+        {t(hasPendingDownloads(jobs.results) ? 'activity.readyOutputs' : 'activity.outputs', {
+          count: jobs.results.length,
+        })}
+      </span>
     {/if}
   </div>
   {#if showCancel && jobs.running && jobs.current !== null && !jobs.cancelling}

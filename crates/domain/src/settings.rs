@@ -10,7 +10,7 @@ use crate::naming::OutputNamingPattern;
 use crate::tools::ToolId;
 
 /// Current settings schema version. Bump it and add a migration when the shape changes.
-pub const CURRENT_SETTINGS_VERSION: u32 = 1;
+pub const CURRENT_SETTINGS_VERSION: u32 = 2;
 
 /// Largest value of `max_heavy_jobs`.
 pub const MAX_HEAVY_JOBS: u8 = 4;
@@ -42,6 +42,8 @@ pub struct Settings {
     pub max_heavy_jobs: Option<u8>,
     /// Keep a local list of recently opened files.
     pub remember_recent_files: bool,
+    /// Save finished results to the Downloads folder automatically instead of waiting for a Download click.
+    pub auto_download: bool,
     /// Safety limits for the worker.
     pub limits: SafetyLimits,
     /// The tools the Explorer right-click menu offers, when the person turns that menu on.
@@ -56,6 +58,7 @@ impl Default for Settings {
             naming_pattern: OutputNamingPattern::default(),
             max_heavy_jobs: None,
             remember_recent_files: true,
+            auto_download: false,
             limits: SafetyLimits::default(),
             explorer_tools: DEFAULT_MENU_TOOLS.to_vec(),
         }
@@ -104,6 +107,7 @@ mod tests {
         let s = Settings::default();
         assert_eq!(s.version, CURRENT_SETTINGS_VERSION);
         assert_eq!(s.theme, ThemePreference::Light);
+        assert!(!s.auto_download);
         assert!(s.validate().is_ok());
     }
 

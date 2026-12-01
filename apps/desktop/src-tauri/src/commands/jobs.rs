@@ -4,7 +4,7 @@ use application::dto::RunBatchRequest;
 use application::{AppError, InputDoc};
 use domain::DomainError;
 use domain::naming::OutputNamingPattern;
-use infrastructure::BatchRequest;
+use infrastructure::{BatchRequest, DeliveryMode};
 use tauri::State;
 
 use crate::state::AppState;
@@ -21,9 +21,18 @@ pub fn run_batch(state: State<'_, AppState>, request: RunBatchRequest) -> Result
     if request.options.tool_id() != request.tool {
         return Err(DomainError::option("options", "they belong to a different tool").into());
     }
+    let settings = state.settings.load()?;
     let pattern = match &request.naming_pattern {
         Some(text) => OutputNamingPattern::parse(text)?,
-        None => state.settings.load()?.naming_pattern,
+        None => settings.naming_pattern,
+    };
+    let auto_download = request.auto_download.unwrap_or(settings.auto_download);
+    let delivery = if request.output_dir.is_some() {
+        DeliveryMode::Direct
+    } else if auto_download {
+        DeliveryMode::AutoDownload
+    } else {
+        DeliveryMode::StageOnly
     };
     let without_files = request.inputs.is_empty() && tool.runs_without_files(&request.options);
     let inputs = request
@@ -44,6 +53,7 @@ pub fn run_batch(state: State<'_, AppState>, request: RunBatchRequest) -> Result
         naming_pattern: pattern,
         without_files,
         recipe: None,
+        delivery,
     }))
 }
 

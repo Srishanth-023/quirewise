@@ -20,6 +20,10 @@
   function onRecent(event: Event): void {
     void settings.update({ remember_recent_files: (event.currentTarget as HTMLInputElement).checked });
   }
+
+  function onAutoDownload(event: Event): void {
+    void settings.update({ auto_download: (event.currentTarget as HTMLInputElement).checked });
+  }
 </script>
 
 <h1 id="settings-title">{t('settings.title')}</h1>
@@ -39,6 +43,13 @@
         {t('settings.recent')}
       </label>
       <p class="help">{t('settings.recentHelp')}</p>
+    </div>
+    <div class="field">
+      <label class="check">
+        <input type="checkbox" checked={settings.value.auto_download ?? false} onchange={onAutoDownload} />
+        {t('settings.autoDownload')}
+      </label>
+      <p class="help">{t('settings.autoDownloadHelp')}</p>
     </div>
   </section>
 {/if}

@@ -9,7 +9,7 @@ use domain::naming::OutputNamingPattern;
 use domain::recipe::{ChainRole, Recipe};
 use domain::{DomainError, ToolId};
 use infrastructure::queue::RecipeRun;
-use infrastructure::{BatchRequest, folder_inputs};
+use infrastructure::{BatchRequest, DeliveryMode, folder_inputs};
 use std::path::PathBuf;
 use tauri::{AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
@@ -116,9 +116,18 @@ pub fn folder_files(folder: FolderRef, with_office: bool) -> Result<Vec<PathBuf>
 #[tauri::command(async)]
 pub fn run_recipe(state: State<'_, AppState>, request: RunRecipeRequest) -> Result<u64, AppError> {
     request.recipe.validate()?;
+    let settings = state.settings.load()?;
     let pattern = match &request.naming_pattern {
         Some(text) => OutputNamingPattern::parse(text)?,
-        None => state.settings.load()?.naming_pattern,
+        None => settings.naming_pattern,
+    };
+    let auto_download = request.auto_download.unwrap_or(settings.auto_download);
+    let delivery = if request.output_dir.is_some() {
+        DeliveryMode::Direct
+    } else if auto_download {
+        DeliveryMode::AutoDownload
+    } else {
+        DeliveryMode::StageOnly
     };
     let mut inputs: Vec<InputDoc> = request
         .inputs
@@ -160,5 +169,6 @@ pub fn run_recipe(state: State<'_, AppState>, request: RunRecipeRequest) -> Resu
             recipe: request.recipe,
             temp_dir: state.temp_dir.clone(),
         }),
+        delivery,
     }))
 }

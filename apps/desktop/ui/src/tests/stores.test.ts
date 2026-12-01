@@ -9,6 +9,9 @@ const ipc = vi.hoisted(() => ({
   cancelJob: vi.fn(),
   retryFailed: vi.fn(),
   listTools: vi.fn(),
+  downloadOutputs: vi.fn(),
+  getSettings: vi.fn(),
+  saveSettings: vi.fn(),
 }));
 const handlers = vi.hoisted(() => ({ batch: undefined as undefined | ((e: unknown) => void) }));
 
@@ -26,6 +29,7 @@ vi.mock('../lib/ipc/client', () => ({
 
 import { files } from '../lib/stores/files.svelte';
 import { jobs } from '../lib/stores/jobs.svelte';
+import { settings } from '../lib/stores/settings.svelte';
 import { tools } from '../lib/stores/tools.svelte';
 import type { ToolDescriptor } from '../lib/ipc/generated';
 
@@ -202,6 +206,62 @@ describe('jobs', () => {
       error: null,
       outputs: [],
     });
+    handlers.batch?.({ type: 'job-finished', job: 8, status: 'completed' });
     expect(files.entries.map((e) => e.status)).toEqual(['done', 'done']);
+  });
+
+  it('stages results until download() saves them to Downloads, or saves immediately when auto_download is enabled', async () => {
+    ipc.getSettings.mockResolvedValue({
+      version: 2,
+      theme: 'light',
+      remember_recent_files: true,
+      auto_download: false,
+    });
+    await settings.load();
+    await files.add(['C:\\a.pdf']);
+    ipc.runBatch.mockResolvedValue(9);
+    await jobs.listen();
+    await jobs.run(rotate);
+    expect((ipc.runBatch.mock.calls[0]?.[0] as { auto_download?: boolean }).auto_download).toBe(false);
+
+    handlers.batch?.({
+      type: 'unit-finished',
+      job: 9,
+      unit: 0,
+      status: 'done',
+      error: null,
+      saved: false,
+      outputs: [{ path: 'C:\\Temp\\staged\\job-9\\u0\\a (rotated).pdf', pages: 2, bytes: 100 }],
+    });
+    handlers.batch?.({ type: 'job-finished', job: 9, status: 'completed' });
+    expect(jobs.results[0]?.savedPath).toBeUndefined();
+
+    ipc.downloadOutputs.mockResolvedValue([
+      {
+        source: 'C:\\Temp\\staged\\job-9\\u0\\a (rotated).pdf',
+        path: 'C:\\Users\\Demo\\Downloads\\a (rotated).pdf',
+      },
+    ]);
+    await jobs.download();
+    expect(ipc.downloadOutputs).toHaveBeenCalledWith(['C:\\Temp\\staged\\job-9\\u0\\a (rotated).pdf']);
+    expect(jobs.results[0]?.savedPath).toBe('C:\\Users\\Demo\\Downloads\\a (rotated).pdf');
+    expect(files.entries[0]?.outputs[0]?.savedPath).toBe('C:\\Users\\Demo\\Downloads\\a (rotated).pdf');
+
+    ipc.saveSettings.mockResolvedValue(undefined);
+    await settings.update({ auto_download: true });
+    ipc.runBatch.mockResolvedValue(10);
+    await jobs.run(rotate);
+    expect((ipc.runBatch.mock.calls[1]?.[0] as { auto_download?: boolean }).auto_download).toBe(true);
+    handlers.batch?.({
+      type: 'unit-finished',
+      job: 10,
+      unit: 0,
+      status: 'done',
+      error: null,
+      saved: true,
+      outputs: [{ path: 'C:\\Users\\Demo\\Downloads\\a (rotated) (2).pdf', pages: 2, bytes: 100 }],
+    });
+    handlers.batch?.({ type: 'job-finished', job: 10, status: 'completed' });
+    expect(jobs.results[0]?.savedPath).toBe('C:\\Users\\Demo\\Downloads\\a (rotated) (2).pdf');
   });
 });

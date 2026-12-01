@@ -61,7 +61,10 @@ fn worker_exe() -> Result<PathBuf, AppError> {
 
 impl AppState {
     /// Builds the state: paths, logging, settings, worker session and job manager.
-    pub fn build(sink: Arc<dyn EventSink>) -> Result<Self, AppError> {
+    pub fn build(
+        sink: Arc<dyn EventSink>,
+        downloads_dir: Option<PathBuf>,
+    ) -> Result<Self, AppError> {
         let paths = AppPaths::from_environment()?;
         std::fs::create_dir_all(&paths.logs_dir)
             .map_err(|e| AppError::from_io("create the log folder", &e))?;
@@ -86,10 +89,17 @@ impl AppState {
         application::tools::register_all(&mut registry, &ToolDeps::unavailable())?;
 
         let cores = std::thread::available_parallelism().map_or(2, usize::from);
-        let jobs = JobManager::new(
+        let downloads_dir = match downloads_dir {
+            Some(dir) => dir,
+            None => infrastructure::default_downloads_dir()?,
+        };
+        let stage_root = temp.path().join("staged");
+        let jobs = JobManager::with_dirs(
             Arc::new(WorkerSupervisor::new(worker.clone(), loaded.limits)),
             loaded.heavy_job_slots(cores),
             sink,
+            stage_root,
+            downloads_dir,
         );
         let recent = RecentFiles::new(
             Arc::new(JsonRecentStore::new(paths.recent_db)),

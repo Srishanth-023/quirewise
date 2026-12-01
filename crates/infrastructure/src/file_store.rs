@@ -206,6 +206,44 @@ pub fn replace_own_file(dest: &Path, bytes: &[u8]) -> Result<(), AppError> {
     Ok(())
 }
 
+/// Copies `source` atomically into `dir` without overwriting any existing file.
+///
+/// Picks a non-colliding file name (`name.ext`, `name (2).ext`, ...) and verifies the copied byte
+/// length before publishing into place.
+pub fn copy_unique_to_dir(dir: &Path, source: &Path) -> Result<PathBuf, AppError> {
+    domain::path_rules::check_path_text(
+        &dir.to_string_lossy(),
+        domain::path_rules::UncPolicy::UserPicked,
+    )?;
+    let expected_len = AtomicFileStore.len(source)?;
+    let raw_stem = source
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let stem = domain::naming::sanitize_stem(&raw_stem);
+    let ext = source
+        .extension()
+        .map(|e| e.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let file_name =
+        domain::naming::resolve_collision(&stem, &ext, |candidate| dir.join(candidate).exists())?;
+    let dest = dir.join(file_name);
+    AtomicFileStore.publish(
+        &dest,
+        &mut |tmp| AtomicFileStore.copy_file(source, tmp),
+        &|tmp| {
+            let actual_len = AtomicFileStore.len(tmp)?;
+            if actual_len != expected_len {
+                return Err(AppError::new(
+                    ErrorCode::OutputVerifyFailed,
+                    "The downloaded file did not match the result size.",
+                ));
+            }
+            Ok(())
+        },
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -405,5 +443,24 @@ mod tests {
         assert!(!file.exists());
         AtomicFileStore.remove_file(&file);
         assert_eq!(AtomicFileStore.modified_unix(&file), None);
+    }
+
+    #[test]
+    fn copy_unique_to_dir_avoids_overwriting_and_leaves_no_temps() {
+        let src_dir = tempdir().unwrap();
+        let dest_dir = tempdir().unwrap();
+        let src = src_dir.path().join("report (merged).pdf");
+        fs::write(&src, b"%PDF-1.7 first").unwrap();
+
+        let first = copy_unique_to_dir(dest_dir.path(), &src).unwrap();
+        assert_eq!(first, dest_dir.path().join("report (merged).pdf"));
+        assert_eq!(fs::read(&first).unwrap(), b"%PDF-1.7 first");
+
+        fs::write(&src, b"%PDF-1.7 second").unwrap();
+        let second = copy_unique_to_dir(dest_dir.path(), &src).unwrap();
+        assert_eq!(second, dest_dir.path().join("report (merged) (2).pdf"));
+        assert_eq!(fs::read(&first).unwrap(), b"%PDF-1.7 first");
+        assert_eq!(fs::read(&second).unwrap(), b"%PDF-1.7 second");
+        assert!(leftovers(dest_dir.path()).is_empty());
     }
 }

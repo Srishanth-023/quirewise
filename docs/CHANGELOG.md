@@ -26,6 +26,7 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ### Changed
 
+- Desktop tool and recipe runs now stage finished files ready to download instead of writing next to source files automatically, and save into your Downloads folder with a `Download` (or `Download all`) click without overwriting existing files; an optional "Automatically download results" setting in Settings, the run bar, and Recipes saves finished files directly into Downloads as soon as each unit finishes.
 - Windows installers use Quirewise artwork on the welcome, completion and intermediate pages. Versioned release notes ship with the installers and are used by the GitHub draft workflow. Release builds sign Quirewise executables before packaging and verify the finished installer before distributing it.
 - Redesigned the desktop workspace with a white and red default theme, searchable task categories, quick tools, contextual options and an always-visible status bar. Dark and Windows system appearance remain available in Settings.
 

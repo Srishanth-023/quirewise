@@ -128,6 +128,11 @@ export type BatchEvent =
        */
       outputs: OutputArtifact[];
       /**
+       * True when outputs are already saved to their final destination (auto-download or
+       * chosen output folder); false when staged waiting for Download.
+       */
+      saved?: boolean;
+      /**
        * Resulting status.
        */
       status: 'pending' | 'running' | 'done' | 'wrong-password' | 'damaged' | 'out-of-range' | 'cancelled' | 'failed';
@@ -2509,6 +2514,7 @@ export interface IpcTypes {
   component_progress: ComponentProgress;
   create_forms_options: CreateFormsOptions;
   document_report: DocumentReport;
+  downloaded_output: DownloadedOutput;
   drop_analysis: DropAnalysis;
   edit_pdf_options: EditPdfOptions;
   explorer_item: MenuItem;
@@ -3132,6 +3138,22 @@ export interface SizeBreakdown {
    * Everything else (structure, metadata, attachments).
    */
   other: number;
+}
+/**
+ * Result of saving a staged output file into the Downloads folder.
+ *
+ * This interface was referenced by `IpcTypes`'s JSON-Schema
+ * via the `definition` "DownloadedOutput".
+ */
+export interface DownloadedOutput {
+  /**
+   * Final path where the file was saved in Downloads.
+   */
+  path: string;
+  /**
+   * Original staged path that was requested.
+   */
+  source: string;
 }
 /**
  * Result of classifying a drop.
@@ -5758,6 +5780,10 @@ export interface AiOptions6 {
  */
 export interface RunBatchRequest {
   /**
+   * Override for automatic saving to Downloads; `None` uses the saved setting.
+   */
+  auto_download?: boolean | null;
+  /**
    * Files, in the order the user arranged them.
    */
   inputs: InputRef[];
@@ -7180,7 +7206,7 @@ export interface RunBatchRequest {
         tool: 'pdf-to-tiff';
       };
   /**
-   * Output folder, or `None` for next to each source.
+   * Output folder, or `None` to stage and deliver to Downloads.
    */
   output_dir?: string | null;
   /**
@@ -7280,6 +7306,10 @@ export interface InputRef {
  */
 export interface RunRecipeRequest {
   /**
+   * Override for automatic saving to Downloads; `None` uses the saved setting.
+   */
+  auto_download?: boolean | null;
+  /**
    * A folder to run it on, added to `inputs`.
    */
   folder?: FolderRef | null;
@@ -7292,7 +7322,7 @@ export interface RunRecipeRequest {
    */
   naming_pattern?: string | null;
   /**
-   * Output folder, or `None` for next to each source.
+   * Output folder, or `None` to stage and deliver to Downloads.
    */
   output_dir?: string | null;
   recipe: Recipe1;
@@ -7410,6 +7440,10 @@ export interface SavedSignature {
  * via the `definition` "Settings".
  */
 export interface Settings {
+  /**
+   * Save finished results to the Downloads folder automatically instead of waiting for a Download click.
+   */
+  auto_download?: boolean;
   /**
    * The tools the Explorer right-click menu offers, when the person turns that menu on.
    */

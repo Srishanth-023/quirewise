@@ -3,15 +3,18 @@
 //! It wraps [`JobQueue`] so the Tauri shell only forwards commands and events.
 
 use application::batch::{BatchReport, FileReport};
-use application::dto::BatchEvent;
+use application::dto::{BatchEvent, DownloadedOutput};
 use application::{AppError, CancellationToken, ProgressEvent, UnitRunner};
+use domain::ErrorCode;
 use domain::job::JobStatus;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use crate::queue::{BatchObserver, BatchRequest, JobQueue};
+use crate::file_store::copy_unique_to_dir;
+use crate::paths::default_downloads_dir;
+use crate::queue::{BatchObserver, BatchRequest, DeliveryMode, JobQueue};
 
 /// Receives events from running jobs. Called from worker threads.
 pub trait EventSink: Send + Sync {
@@ -25,6 +28,7 @@ struct JobEntry {
     report: Option<BatchReport>,
     running: bool,
     outputs: HashSet<PathBuf>,
+    downloaded: HashMap<PathBuf, PathBuf>,
 }
 
 type Jobs = Arc<Mutex<HashMap<u64, JobEntry>>>;
@@ -35,6 +39,7 @@ fn lock(jobs: &Jobs) -> std::sync::MutexGuard<'_, HashMap<u64, JobEntry>> {
 
 struct Observer {
     job: u64,
+    saved: bool,
     sink: Arc<dyn EventSink>,
 }
 
@@ -55,6 +60,7 @@ impl BatchObserver for Observer {
             status: report.status,
             error: report.error.clone(),
             outputs: report.outputs.clone(),
+            saved: self.saved,
         });
     }
 }
@@ -64,25 +70,48 @@ pub struct JobManager {
     runner: Arc<dyn UnitRunner>,
     slots: usize,
     sink: Arc<dyn EventSink>,
+    stage_root: PathBuf,
+    downloads_dir: PathBuf,
+    download_lock: Arc<Mutex<()>>,
     jobs: Jobs,
     next_id: AtomicU64,
 }
 
 impl JobManager {
-    /// Creates a manager that runs units with `slots` at a time.
+    /// Creates a manager that runs units with `slots` at a time, using environment defaults for
+    /// staging and Downloads folders.
     pub fn new(runner: Arc<dyn UnitRunner>, slots: usize, sink: Arc<dyn EventSink>) -> Self {
+        let stage_root = std::env::temp_dir().join("Quirewise-jobs");
+        let downloads_dir = default_downloads_dir().unwrap_or_else(|_| std::env::temp_dir());
+        Self::with_dirs(runner, slots, sink, stage_root, downloads_dir)
+    }
+
+    /// Creates a manager with explicit staging and Downloads folders.
+    pub fn with_dirs(
+        runner: Arc<dyn UnitRunner>,
+        slots: usize,
+        sink: Arc<dyn EventSink>,
+        stage_root: PathBuf,
+        downloads_dir: PathBuf,
+    ) -> Self {
         Self {
             runner,
             slots,
             sink,
+            stage_root,
+            downloads_dir,
+            download_lock: Arc::new(Mutex::new(())),
             jobs: Arc::new(Mutex::new(HashMap::new())),
             next_id: AtomicU64::new(1),
         }
     }
 
     /// Starts a batch in the background and returns its job id.
-    pub fn start(&self, request: BatchRequest) -> u64 {
+    pub fn start(&self, mut request: BatchRequest) -> u64 {
         let job = self.next_id.fetch_add(1, Ordering::SeqCst);
+        if request.delivery != DeliveryMode::Direct && request.output_dir.is_none() {
+            request.output_dir = Some(self.stage_root.join(format!("job-{job}")));
+        }
         let cancel = CancellationToken::new();
         lock(&self.jobs).insert(
             job,
@@ -92,6 +121,7 @@ impl JobManager {
                 report: None,
                 running: true,
                 outputs: HashSet::new(),
+                downloaded: HashMap::new(),
             },
         );
         self.spawn(job, request, cancel, None);
@@ -136,6 +166,63 @@ impl JobManager {
         lock(&self.jobs).values().any(|e| e.outputs.contains(path))
     }
 
+    /// Saves finished outputs produced by Quirewise into the Downloads folder, picking free
+    /// non-colliding file names and never overwriting existing files.
+    pub fn download_outputs(&self, paths: &[PathBuf]) -> Result<Vec<DownloadedOutput>, AppError> {
+        {
+            let guard = lock(&self.jobs);
+            for path in paths {
+                if !guard.values().any(|e| e.outputs.contains(path)) {
+                    return Err(AppError::new(
+                        ErrorCode::PathDenied,
+                        "Only files that Quirewise just created can be downloaded from here.",
+                    ));
+                }
+            }
+        }
+        let mut results = Vec::with_capacity(paths.len());
+        let _dl_guard = self
+            .download_lock
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        for source in paths {
+            let existing = {
+                let guard = lock(&self.jobs);
+                guard
+                    .values()
+                    .find_map(|e| e.downloaded.get(source))
+                    .filter(|dest| dest.is_file())
+                    .cloned()
+            };
+            if let Some(dest) = existing {
+                results.push(DownloadedOutput {
+                    source: source.clone(),
+                    path: dest,
+                });
+                continue;
+            }
+            if !source.is_file() {
+                return Err(AppError::new(
+                    ErrorCode::PathDenied,
+                    "The ready result file is no longer available. Run the tool again.",
+                ));
+            }
+            let dest = copy_unique_to_dir(&self.downloads_dir, source)?;
+            let mut guard = lock(&self.jobs);
+            for entry in guard.values_mut() {
+                if entry.outputs.contains(source) {
+                    entry.outputs.insert(dest.clone());
+                    entry.downloaded.insert(source.clone(), dest.clone());
+                }
+            }
+            results.push(DownloadedOutput {
+                source: source.clone(),
+                path: dest,
+            });
+        }
+        Ok(results)
+    }
+
     /// Overall status of a job, if it exists.
     pub fn status(&self, job: u64) -> Option<JobStatus> {
         let jobs = lock(&self.jobs);
@@ -157,12 +244,20 @@ impl JobManager {
         cancel: CancellationToken,
         previous: Option<BatchReport>,
     ) {
-        let queue = JobQueue::new(Arc::clone(&self.runner), self.slots);
+        let queue = JobQueue::with_downloads(
+            Arc::clone(&self.runner),
+            self.slots,
+            self.downloads_dir.clone(),
+            Arc::clone(&self.download_lock),
+        );
         let sink = Arc::clone(&self.sink);
         let jobs = Arc::clone(&self.jobs);
+        let saved = request.delivery != DeliveryMode::StageOnly;
+        let auto = request.delivery == DeliveryMode::AutoDownload;
         std::thread::spawn(move || {
             let observer = Observer {
                 job,
+                saved,
                 sink: Arc::clone(&sink),
             };
             let report = match previous {
@@ -173,12 +268,14 @@ impl JobManager {
             {
                 let mut guard = lock(&jobs);
                 if let Some(entry) = guard.get_mut(&job) {
-                    entry.outputs.extend(
-                        report
-                            .files
-                            .iter()
-                            .flat_map(|f| f.outputs.iter().map(|o| o.path.clone())),
-                    );
+                    for artifact in report.files.iter().flat_map(|f| f.outputs.iter()) {
+                        entry.outputs.insert(artifact.path.clone());
+                        if auto {
+                            entry
+                                .downloaded
+                                .insert(artifact.path.clone(), artifact.path.clone());
+                        }
+                    }
                     entry.report = Some(report);
                     entry.running = false;
                 }
@@ -257,6 +354,7 @@ mod tests {
             output_dir: None,
             naming_pattern: OutputNamingPattern::default(),
             recipe: None,
+            delivery: DeliveryMode::Direct,
         }
     }
 
@@ -331,5 +429,110 @@ mod tests {
         assert!(!m.cancel(999));
         assert!(m.retry_failed(999).is_err());
         assert_eq!(m.status(999), None);
+    }
+
+    struct StagingRunner;
+    impl UnitRunner for StagingRunner {
+        fn run_unit(
+            &self,
+            request: &UnitRequest,
+            _: &CancellationToken,
+            _: &dyn ProgressSink,
+        ) -> Result<Vec<OutputArtifact>, AppError> {
+            let dir = request.output_dir.as_ref().unwrap();
+            std::fs::create_dir_all(dir).unwrap();
+            let stem = request.inputs[0].stem();
+            let path = dir.join(format!("{stem} (merged).pdf"));
+            std::fs::write(&path, format!("%PDF-1.7 {stem}").as_bytes()).unwrap();
+            Ok(vec![OutputArtifact {
+                path,
+                pages: Some(1),
+                bytes: 10,
+            }])
+        }
+    }
+
+    #[test]
+    fn staged_job_waits_for_download_and_then_writes_to_downloads() {
+        let stage = tempfile::tempdir().unwrap();
+        let downloads = tempfile::tempdir().unwrap();
+        let (tx, rx) = channel();
+        let m = JobManager::with_dirs(
+            Arc::new(StagingRunner),
+            2,
+            Arc::new(Collect(Mutex::new(tx))),
+            stage.path().to_path_buf(),
+            downloads.path().to_path_buf(),
+        );
+        let mut req = request(&["C:\\a\\doc.pdf", "D:\\b\\doc.pdf"]);
+        req.delivery = DeliveryMode::StageOnly;
+        let _job = m.start(req);
+        let (events, status) = until_finished(&rx);
+        assert_eq!(status, JobStatus::Completed);
+        assert_eq!(
+            std::fs::read_dir(downloads.path()).unwrap().count(),
+            0,
+            "Downloads stays empty before user clicks Download"
+        );
+        let mut staged = Vec::new();
+        for event in events {
+            if let BatchEvent::UnitFinished { outputs, saved, .. } = event {
+                assert!(!saved);
+                staged.extend(outputs.into_iter().map(|o| o.path));
+            }
+        }
+        assert_eq!(staged.len(), 2);
+        let downloaded = m.download_outputs(&staged).unwrap();
+        assert_eq!(downloaded.len(), 2);
+        assert!(
+            downloaded
+                .iter()
+                .all(|d| d.path.parent() == Some(downloads.path()))
+        );
+        assert_ne!(downloaded[0].path, downloaded[1].path, "collision handled");
+        assert!(m.is_known_output(&downloaded[0].path));
+        // Repeating the download for an existing file is idempotent.
+        let again = m.download_outputs(&[staged[0].clone()]).unwrap();
+        assert_eq!(again[0].path, downloaded[0].path);
+        // Rejects unknown paths.
+        assert_eq!(
+            m.download_outputs(&[PathBuf::from("C:\\Windows\\System32\\cmd.exe")])
+                .unwrap_err()
+                .code,
+            ErrorCode::PathDenied
+        );
+    }
+
+    #[test]
+    fn auto_download_saves_to_downloads_and_cleans_staging() {
+        let stage = tempfile::tempdir().unwrap();
+        let downloads = tempfile::tempdir().unwrap();
+        let (tx, rx) = channel();
+        let m = JobManager::with_dirs(
+            Arc::new(StagingRunner),
+            2,
+            Arc::new(Collect(Mutex::new(tx))),
+            stage.path().to_path_buf(),
+            downloads.path().to_path_buf(),
+        );
+        let mut req = request(&["C:\\a\\doc.pdf", "D:\\b\\doc.pdf"]);
+        req.delivery = DeliveryMode::AutoDownload;
+        let _job = m.start(req);
+        let (events, status) = until_finished(&rx);
+        assert_eq!(status, JobStatus::Completed);
+        let mut out_paths = Vec::new();
+        for event in events {
+            if let BatchEvent::UnitFinished { outputs, saved, .. } = event {
+                assert!(saved);
+                out_paths.extend(outputs.into_iter().map(|o| o.path));
+            }
+        }
+        assert_eq!(out_paths.len(), 2);
+        assert!(
+            out_paths
+                .iter()
+                .all(|p| p.parent() == Some(downloads.path()) && p.is_file())
+        );
+        assert_ne!(out_paths[0], out_paths[1]);
     }
 }

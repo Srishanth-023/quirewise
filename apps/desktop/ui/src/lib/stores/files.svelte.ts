@@ -1,5 +1,6 @@
 import { ipc, toAppError, type AppError, type DocumentReport } from '../ipc/client';
-import type { FileStatus, InputKindDto, OutputArtifact, Suggestion } from '../ipc/generated';
+import type { FileStatus, InputKindDto, Suggestion } from '../ipc/generated';
+import type { TrackedOutput } from '../features/queue/results';
 import { t } from '../i18n';
 import { toasts } from './toasts.svelte';
 
@@ -19,7 +20,7 @@ export interface FileEntry {
   problem?: AppError;
   status: EntryStatus;
   progress?: { done: number; total: number };
-  outputs: OutputArtifact[];
+  outputs: TrackedOutput[];
   error?: AppError;
 }
 
