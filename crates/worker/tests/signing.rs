@@ -284,7 +284,7 @@ fn a_server_that_is_down_fails_cleanly() {
 
 #[test]
 fn an_archival_signature_is_made_and_checked_over_http() {
-    let lab = Lab::new();
+    let lab = Lab::with_loopback_web();
     let server = TestServer::bind();
     let base = server.base();
     let pki = Pki::build(&Spec {
@@ -337,7 +337,7 @@ fn an_archival_signature_is_made_and_checked_over_http() {
 
 #[test]
 fn a_revocation_check_over_http_finds_a_revoked_certificate() {
-    let lab = Lab::new();
+    let lab = Lab::with_loopback_web();
     let server = TestServer::bind();
     let base = server.base();
     let pki = Pki::build(&Spec {

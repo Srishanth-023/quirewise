@@ -29,6 +29,11 @@ tracing-appender = "0.2"
 tempfile = "3"
 minisign = "0.7"
 
+[features]
+default = []
+# Exposes `HttpWeb::with_loopback_for_test` strictly for local HTTP test harnesses.
+test-loopback = []
+
 [lints]
 workspace = true
 

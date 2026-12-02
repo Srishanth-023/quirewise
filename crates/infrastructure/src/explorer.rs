@@ -170,7 +170,11 @@ impl RegExe {
     }
 
     fn reg(args: &[&str]) -> std::io::Result<std::process::Output> {
-        let mut command = Command::new("reg.exe");
+        let root = std::env::var_os("SystemRoot")
+            .filter(|s| !s.is_empty())
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| std::path::PathBuf::from("C:\\Windows"));
+        let mut command = Command::new(root.join("System32").join("reg.exe"));
         command.args(args);
         #[cfg(windows)]
         {

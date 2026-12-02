@@ -10,6 +10,7 @@ use base64::engine::general_purpose::STANDARD;
 use domain::ErrorCode;
 use serde_json::{Value, json};
 use std::net::TcpStream;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use tungstenite::stream::MaybeTlsStream;
 use tungstenite::{Message, WebSocket};
@@ -20,8 +21,8 @@ const POLL: Duration = Duration::from_millis(100);
 const MAX_MESSAGE: usize = 1024 * 1024 * 1024;
 /// Longest the printing itself may take after the page has loaded.
 const PRINT_TIMEOUT: Duration = Duration::from_secs(5 * 60);
-/// Schemes that never leave the computer.
-const LOCAL_SCHEMES: [&str; 4] = ["file:", "data:", "blob:", "about:"];
+/// Self-contained schemes that never touch the filesystem or network.
+const MEMORY_SCHEMES: [&str; 3] = ["data:", "blob:", "about:"];
 
 /// What to print and how.
 pub struct PrintJob<'a> {
@@ -31,6 +32,8 @@ pub struct PrintJob<'a> {
     pub load_timeout: Duration,
     /// Stop every request that is not local.
     pub block_network: bool,
+    /// Canonical directory that local `file:` subresources are confined to (`None` for URL jobs).
+    pub allowed_root: Option<&'a Path>,
     /// The `Page.printToPDF` parameters.
     pub print: Value,
 }
@@ -57,6 +60,7 @@ struct Connection<'a> {
     session: Option<String>,
     cancel: &'a CancellationToken,
     block_network: bool,
+    allowed_root: Option<&'a Path>,
     /// Events seen so far that were not the answer being waited for.
     loaded: bool,
 }
@@ -66,6 +70,7 @@ impl<'a> Connection<'a> {
         endpoint: &str,
         cancel: &'a CancellationToken,
         block_network: bool,
+        allowed_root: Option<&'a Path>,
     ) -> Result<Self, AppError> {
         let config = tungstenite::protocol::WebSocketConfig::default()
             .max_message_size(Some(MAX_MESSAGE))
@@ -83,6 +88,7 @@ impl<'a> Connection<'a> {
             session: None,
             cancel,
             block_network,
+            allowed_root,
             loaded: false,
         })
     }
@@ -126,8 +132,7 @@ impl<'a> Connection<'a> {
             Some("Fetch.requestPaused") => {
                 let id = message["params"]["requestId"].clone();
                 let url = message["params"]["request"]["url"].as_str().unwrap_or("");
-                let local = LOCAL_SCHEMES.iter().any(|s| url.starts_with(s));
-                if local || !self.block_network {
+                if should_allow_request(url, self.block_network, self.allowed_root) {
                     self.send("Fetch.continueRequest", json!({ "requestId": id }))?;
                 } else {
                     self.send(
@@ -185,7 +190,7 @@ pub fn print(
     job: &PrintJob<'_>,
     cancel: &CancellationToken,
 ) -> Result<Vec<u8>, AppError> {
-    let mut c = Connection::open(endpoint, cancel, job.block_network)?;
+    let mut c = Connection::open(endpoint, cancel, job.block_network, job.allowed_root)?;
     let quick = Duration::from_secs(30);
     let target = c.call(
         "Target.createTarget",
@@ -242,4 +247,170 @@ pub fn print(
         .decode(data)
         .map_err(|_| protocol_error("PDF data"))?;
     Ok(pdf)
+}
+
+fn should_allow_request(url: &str, block_network: bool, allowed_root: Option<&Path>) -> bool {
+    let lower = url.to_ascii_lowercase();
+    if MEMORY_SCHEMES.iter().any(|s| lower.starts_with(s)) {
+        return true;
+    }
+    if lower.starts_with("file:") {
+        return allowed_root.is_some_and(|root| is_allowed_file_url(url, root));
+    }
+    if block_network || !(lower.starts_with("http://") || lower.starts_with("https://")) {
+        return false;
+    }
+    !is_link_local_metadata_url(&lower)
+}
+
+fn is_link_local_metadata_url(lower: &str) -> bool {
+    let rest = lower
+        .strip_prefix("http://")
+        .or_else(|| lower.strip_prefix("https://"))
+        .unwrap_or("");
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let host = if let Some(inner) = authority.strip_prefix('[') {
+        inner.split(']').next().unwrap_or("")
+    } else {
+        authority.split(':').next().unwrap_or("")
+    };
+    host.parse::<std::net::IpAddr>().is_ok_and(|ip| match ip {
+        std::net::IpAddr::V4(v4) => v4.is_link_local(),
+        std::net::IpAddr::V6(v6) => (v6.segments()[0] & 0xffc0) == 0xfe80,
+    })
+}
+
+fn is_allowed_file_url(url: &str, allowed_root: &Path) -> bool {
+    // Only allow empty-authority local drive URIs (`file:///C:/...`), never UNC (`file://host/...`).
+    let Some(rest) = url.get(8..) else {
+        return false;
+    };
+    if !url[..8].eq_ignore_ascii_case("file:///") {
+        return false;
+    }
+    let path_part = rest.split(['?', '#']).next().unwrap_or("");
+    let Some(decoded) = decode_percent_utf8(path_part) else {
+        return false;
+    };
+    if decoded.contains('\0') {
+        return false;
+    }
+    let candidate = PathBuf::from(decoded.replace('/', "\\"));
+    let Ok(canonical_target) = std::fs::canonicalize(&candidate) else {
+        return false;
+    };
+    let Ok(canonical_root) = std::fs::canonicalize(allowed_root) else {
+        return false;
+    };
+    canonical_target.starts_with(&canonical_root)
+}
+
+fn decode_percent_utf8(input: &str) -> Option<String> {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
+            let hi = hex_nibble(*bytes.get(i + 1)?)?;
+            let lo = hex_nibble(*bytes.get(i + 2)?)?;
+            out.push((hi << 4) | lo);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
+const fn hex_nibble(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use tempfile::tempdir;
+
+    #[test]
+    fn regression_file_url_policy_enforces_root_and_mode() {
+        let dir = tempdir().unwrap();
+        let allowed_dir = dir.path().join("doc");
+        let outside_dir = dir.path().join("secret");
+        fs::create_dir_all(&allowed_dir).unwrap();
+        fs::create_dir_all(&outside_dir).unwrap();
+        let page = allowed_dir.join("index.html");
+        let style = allowed_dir.join("style.css");
+        let secret = outside_dir.join("recipes.json");
+        fs::write(&page, b"<html></html>").unwrap();
+        fs::write(&style, b"body{}").unwrap();
+        fs::write(&secret, b"{}").unwrap();
+
+        let to_file_url = |p: &Path| {
+            format!(
+                "file:///{}",
+                p.to_string_lossy().replace('\\', "/").replace(' ', "%20")
+            )
+        };
+
+        assert!(should_allow_request(
+            &to_file_url(&page),
+            true,
+            Some(&allowed_dir)
+        ));
+        assert!(should_allow_request(
+            &format!("{}#top", to_file_url(&style)),
+            true,
+            Some(&allowed_dir)
+        ));
+        // Arbitrary local file outside the HTML's folder is blocked.
+        assert!(!should_allow_request(
+            &to_file_url(&secret),
+            true,
+            Some(&allowed_dir)
+        ));
+        // Traversal via .. back to secret is blocked after canonicalize.
+        assert!(!should_allow_request(
+            &format!("{}../secret/recipes.json", to_file_url(&allowed_dir)),
+            true,
+            Some(&allowed_dir)
+        ));
+        // URL printing must block all file:// access even when allow_network is true.
+        assert!(!should_allow_request(&to_file_url(&page), false, None));
+        // UNC file URLs are rejected.
+        assert!(!should_allow_request(
+            "file://attacker/share/p.txt",
+            true,
+            Some(&allowed_dir)
+        ));
+        // Network obeys block_network while data/blob/about stay allowed.
+        assert!(should_allow_request("data:text/plain,hi", true, None));
+        assert!(!should_allow_request(
+            "https://example.invalid/",
+            true,
+            None
+        ));
+        assert!(should_allow_request(
+            "https://example.invalid/",
+            false,
+            None
+        ));
+        // Link-local cloud metadata is always blocked, even when network is enabled.
+        assert!(!should_allow_request(
+            "http://169.254.169.254/latest/meta-data/",
+            false,
+            None
+        ));
+        assert!(!should_allow_request(
+            "http://[fe80::1]/latest/meta-data/",
+            false,
+            None
+        ));
+    }
 }

@@ -33,8 +33,10 @@ pub struct Endpoint {
 
 fn agent() -> ureq::Agent {
     ureq::Agent::config_builder()
-        // The model is on this computer: never through a proxy that the environment names.
+        // The model is on this computer: never through a proxy that the environment names,
+        // and never follow HTTP redirects off-host.
         .proxy(None)
+        .max_redirects(0)
         .http_status_as_error(false)
         .timeout_recv_response(Some(FIRST_BYTE))
         .timeout_global(Some(WHOLE_ANSWER))

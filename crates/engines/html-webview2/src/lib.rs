@@ -129,9 +129,12 @@ impl HtmlConverter for EdgePrinter {
                 "Microsoft Edge was not found, so web pages cannot be printed. Install Edge or the WebView2 Runtime from Microsoft, then try again.",
             )
         })?;
-        let address = match source {
-            HtmlSource::File(path) => file_address(path),
-            HtmlSource::Url(url) => url.clone(),
+        let (address, allowed_root) = match source {
+            HtmlSource::File(path) => (
+                file_address(path),
+                path.parent().and_then(|dir| fs::canonicalize(dir).ok()),
+            ),
+            HtmlSource::Url(url) => (url.clone(), None),
         };
         let n = COUNTER.fetch_add(1, Ordering::SeqCst);
         let profile = std::env::temp_dir().join(format!("qw-edge-{}-{n}", std::process::id()));
@@ -143,6 +146,7 @@ impl HtmlConverter for EdgePrinter {
                 address: &address,
                 load_timeout: Duration::from_secs(u64::from(options.load_timeout_s)),
                 block_network: !options.allow_network,
+                allowed_root: allowed_root.as_deref(),
                 print: print_parameters(options)?,
             };
             let pdf = cdp::print(browser.endpoint(), &job, cancel)?;
@@ -401,5 +405,28 @@ mod tests {
         assert_eq!(p["marginTop"], 1.0);
         assert_eq!(p["displayHeaderFooter"], true);
         assert!((p["paperWidth"].as_f64().unwrap() - 8.268).abs() < 0.01);
+    }
+
+    #[test]
+    fn regression_local_html_cannot_include_unrelated_file() {
+        let Some(printer) = printer() else { return };
+        let dir = tempfile::tempdir().unwrap();
+        let doc_dir = dir.path().join("doc");
+        let secret_dir = dir.path().join("secret");
+        fs::create_dir_all(&doc_dir).unwrap();
+        fs::create_dir_all(&secret_dir).unwrap();
+        let secret = secret_dir.join("note.txt");
+        fs::write(&secret, "CANARY_SECRET_7731").unwrap();
+        let secret_url = file_address(&secret);
+        let source = page_file(
+            &doc_dir,
+            &format!("<p>SAFE_LOCAL_TEXT</p><iframe src=\"{secret_url}\"></iframe>"),
+        );
+        let dest = dir.path().join("out.pdf");
+        print_file(&printer, &source, &HtmlToPdfOptions::default(), &dest).unwrap();
+        let pdf = lopdf::Document::load(&dest).unwrap();
+        let extracted = pdf.extract_text(&[1]).unwrap_or_default();
+        assert!(extracted.contains("SAFE_LOCAL_TEXT"), "{extracted:?}");
+        assert!(!extracted.contains("CANARY_SECRET_7731"), "{extracted:?}");
     }
 }

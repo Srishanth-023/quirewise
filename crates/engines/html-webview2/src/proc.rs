@@ -19,9 +19,17 @@ pub fn quiet(command: &mut Command) {
     let _ = command;
 }
 
+fn system32(exe: &str) -> std::path::PathBuf {
+    let root = std::env::var_os("SystemRoot")
+        .filter(|s| !s.is_empty())
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::PathBuf::from("C:\\Windows"));
+    root.join("System32").join(exe)
+}
+
 /// Stops a program and everything it started.
 fn kill_tree(child: &mut Child) {
-    let mut taskkill = Command::new("taskkill.exe");
+    let mut taskkill = Command::new(system32("taskkill.exe"));
     taskkill.args(["/PID", &child.id().to_string(), "/T", "/F"]);
     quiet(&mut taskkill);
     let _ = taskkill
@@ -68,6 +76,8 @@ impl Browser {
                 "--disable-background-networking",
                 "--disable-component-update",
                 "--disable-default-apps",
+                "--disable-domain-reliability",
+                "--no-pings",
                 "--disable-popup-blocking",
                 "--mute-audio",
                 "--hide-scrollbars",

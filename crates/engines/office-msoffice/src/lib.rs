@@ -56,7 +56,7 @@ const fn prog_id(kind: OfficeKind) -> &'static str {
 
 fn registered(kind: OfficeKind) -> bool {
     let key = format!("HKCR\\{}\\CLSID", prog_id(kind));
-    let mut command = Command::new("reg.exe");
+    let mut command = Command::new(proc::system32("reg.exe"));
     command.args(["query", &key]);
     proc::quiet(&mut command);
     command

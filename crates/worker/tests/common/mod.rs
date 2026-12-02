@@ -11,9 +11,9 @@ use application::{
 use domain::naming::OutputNamingPattern;
 use domain::tools::common::Region;
 use domain::{Dpi, PageIndex, ToolOptions};
-use infrastructure::{AtomicFileStore, NativePaths, SystemClock, TracingLogger};
+use infrastructure::{AtomicFileStore, HttpWeb, NativePaths, SystemClock, TracingLogger};
 use quirewise_engine_pdfium::PdfiumEngine;
-use quirewise_worker::engine::{Engines, build_services, tool_deps};
+use quirewise_worker::engine::{Engines, build_services_with_deps, tool_deps};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -42,14 +42,28 @@ pub struct Look {
 
 impl Lab {
     pub fn new() -> Self {
+        Self::with_loopback(false)
+    }
+
+    pub fn with_loopback_web() -> Self {
+        Self::with_loopback(true)
+    }
+
+    fn with_loopback(allow_loopback_web: bool) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let paths = NativePaths {
             pdfium_dir: pdfium_dir(),
             qpdf_exe: qpdf_exe().unwrap(),
         };
         let engines = Engines::load(&paths).unwrap();
-        let services = build_services(
+        let mut deps = tool_deps(&engines);
+        if allow_loopback_web {
+            deps.web = Arc::new(HttpWeb::with_loopback_for_test());
+        }
+        let ocr = deps.ocr.clone();
+        let services = build_services_with_deps(
             &engines,
+            deps,
             Arc::new(AtomicFileStore),
             Arc::new(SystemClock),
             Arc::new(TracingLogger),
@@ -62,7 +76,7 @@ impl Lab {
             dir,
             runner: services.runner,
             queries: services.queries,
-            ocr: tool_deps(&engines).ocr,
+            ocr,
             engine: engines.pdfium,
         }
     }

@@ -236,10 +236,30 @@ pub fn build_services(
     limits: SafetyLimits,
     temp_dir: PathBuf,
 ) -> Result<Services, AppError> {
+    build_services_with_deps(
+        engines,
+        tool_deps(engines),
+        files,
+        clock,
+        logger,
+        limits,
+        temp_dir,
+    )
+}
+
+/// Variant of [`build_services`] taking caller-supplied [`ToolDeps`], for integration test harnesses.
+pub fn build_services_with_deps(
+    engines: &Engines,
+    deps: ToolDeps,
+    files: Arc<dyn FileStore>,
+    clock: Arc<dyn Clock>,
+    logger: Arc<dyn Logger>,
+    limits: SafetyLimits,
+    temp_dir: PathBuf,
+) -> Result<Services, AppError> {
     std::fs::create_dir_all(&temp_dir)
         .map_err(|e| AppError::from_io("create the scratch folder", &e))?;
     let mut registry = ToolRegistry::new();
-    let deps = tool_deps(engines);
     register_all(&mut registry, &deps)?;
     let reader: Arc<dyn PdfReader> = Arc::new(engines.pdfium);
     let inspect = InspectDocument::new(

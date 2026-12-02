@@ -115,7 +115,17 @@ impl SignatureStore for FsSignatureStore {
             .map_err(|e| AppError::from_io("create the signatures folder", &e))?;
         let target = self.file(&saved.id);
         let temp = self.dir.join(format!("{}.tmp", saved.id));
-        fs::write(&temp, sealed).map_err(|e| AppError::from_io("save the signature", &e))?;
+        {
+            use std::io::Write as _;
+            let mut out =
+                fs::File::create(&temp).map_err(|e| AppError::from_io("save the signature", &e))?;
+            out.write_all(&sealed)
+                .and_then(|()| out.sync_all())
+                .map_err(|e| {
+                    let _ = fs::remove_file(&temp);
+                    AppError::from_io("save the signature", &e)
+                })?;
+        }
         fs::rename(&temp, &target).map_err(|e| {
             let _ = fs::remove_file(&temp);
             AppError::from_io("save the signature", &e)

@@ -17,6 +17,8 @@ const COMMON_NAME: Oid = Oid::new_unwrap("2.5.4.3");
 const ORGANIZATION: Oid = Oid::new_unwrap("2.5.4.10");
 /// The purpose of a time stamp server certificate.
 pub const TIME_STAMPING: Oid = Oid::new_unwrap("1.3.6.1.5.5.7.3.8");
+/// The purpose of a delegated OCSP responder certificate (RFC 6960 Section 4.2.2.2).
+pub const OCSP_SIGNING: Oid = Oid::new_unwrap("1.3.6.1.5.5.7.3.9");
 /// A certificate with this purpose may be used for anything.
 const ANY_EXTENDED_KEY_USAGE: Oid = Oid::new_unwrap("2.5.29.37.0");
 /// Access method of an OCSP server in the authority information access extension.
@@ -132,6 +134,15 @@ impl Cert {
                     .any(|u| *u == purpose || *u == ANY_EXTENDED_KEY_USAGE),
             ),
             _ => None,
+        }
+    }
+
+    /// True when the certificate explicitly carries `id-kp-OCSPSigning` for delegated OCSP
+    /// response signing per RFC 6960 Section 4.2.2.2.
+    pub fn may_sign_ocsp(&self) -> bool {
+        match self.inner.tbs_certificate.get::<ExtendedKeyUsage>() {
+            Ok(Some((_, usage))) => usage.0.contains(&OCSP_SIGNING),
+            _ => false,
         }
     }
 

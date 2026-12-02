@@ -55,6 +55,8 @@ use std::path::Path;
 
 /// Largest size any one stream may expand to while loading (decompression bomb guard).
 pub const MAX_STREAM_EXPANSION: usize = 256 * 1024 * 1024;
+/// Most indirect objects allowed in one parsed PDF, aligned with `SafetyLimits::default().max_objects`.
+pub const MAX_OBJECTS: usize = 5_000_000;
 
 /// [`StructureFacts`] implementation over lopdf.
 #[derive(Debug, Clone, Copy, Default)]
@@ -154,18 +156,30 @@ impl ImageExtractor for LopdfImages {
 
 impl LopdfStructure {
     fn load(path: &Path, password: Option<&Password>) -> Result<Document, AppError> {
+        Self::load_with_limit(path, password, MAX_OBJECTS)
+    }
+
+    fn load_with_limit(
+        path: &Path,
+        password: Option<&Password>,
+        max_objects: usize,
+    ) -> Result<Document, AppError> {
         let options = LoadOptions {
             password: password.map(|p| p.expose().to_owned()),
             max_decompressed_size: Some(MAX_STREAM_EXPANSION),
             ..LoadOptions::default()
         };
-        Document::load_with_options(path, options).map_err(|e| match e {
+        let doc = Document::load_with_options(path, options).map_err(|e| match e {
             lopdf::Error::InvalidPassword => AppError::new(
                 ErrorCode::PdfWrongPassword,
                 "The password is not correct. Check it and try again.",
             ),
             _ => damaged(),
-        })
+        })?;
+        if doc.objects.len() > max_objects {
+            return Err(damaged());
+        }
+        Ok(doc)
     }
 }
 
@@ -491,5 +505,37 @@ mod tests {
         let pdf = test_support::pdfs::pdf_with_outline(2, &[("Only", 0, 1)]);
         let doc = edit_file(&dir, &pdf, &PdfEdit::SetOutline(Vec::new()));
         assert!(doc.catalog().unwrap().get(b"Outlines").is_err());
+    }
+
+    #[test]
+    fn regression_object_limit_rejects_excessive_objects() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = write(&dir, "many.pdf", &minimal_pdf(2));
+        let doc = LopdfStructure::load(&path, None).unwrap();
+        let count = doc.objects.len();
+        assert!(count > 1);
+        let err = LopdfStructure::load_with_limit(&path, None, count - 1).unwrap_err();
+        assert_eq!(err.code, ErrorCode::PdfDamaged);
+    }
+
+    #[test]
+    fn regression_malformed_and_cyclic_pdf_fail_cleanly() {
+        let dir = tempfile::tempdir().unwrap();
+        // Self-referential Pages tree cycle and broken stream length should not hang or panic.
+        let cyclic = b"%PDF-1.7\n\
+1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n\
+2 0 obj << /Type /Pages /Kids [2 0 R] /Count 1 >> endobj\n\
+xref\n0 3\n0000000000 65535 f \n0000000009 00000 n \n0000000058 00000 n \n\
+trailer << /Size 3 /Root 1 0 R >>\nstartxref\n116\n%%EOF\n";
+        let path = write(&dir, "cyclic.pdf", cyclic);
+        let _ = LopdfStructure.structure(&path, None);
+
+        // Unterminated stream / truncated xref returns PdfDamaged cleanly.
+        let corrupt = b"%PDF-1.7\n1 0 obj << /Length 999999999 >>\nstream\nabc\n";
+        let bad = write(&dir, "bad_len.pdf", corrupt);
+        assert_eq!(
+            LopdfStructure.structure(&bad, None).unwrap_err().code,
+            ErrorCode::PdfDamaged
+        );
     }
 }

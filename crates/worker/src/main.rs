@@ -2,7 +2,7 @@
 #![forbid(unsafe_code)]
 
 use domain::limits::SafetyLimits;
-use infrastructure::{AtomicFileStore, NativePaths, SystemClock, TracingLogger};
+use infrastructure::{AppPaths, AtomicFileStore, NativePaths, SystemClock, TracingLogger};
 use quirewise_worker::engine::{Engines, build_services};
 use quirewise_worker::job_object::{JobLimits, confine_current_process, is_confined};
 use std::process::ExitCode;
@@ -48,13 +48,16 @@ fn main() -> ExitCode {
         }
     };
 
+    let temp_root = AppPaths::from_environment()
+        .map(|paths| paths.temp_root)
+        .unwrap_or_else(|_| std::env::temp_dir().join("Quirewise"));
     let services = match build_services(
         &engines,
         Arc::new(AtomicFileStore),
         Arc::new(SystemClock),
         Arc::new(TracingLogger),
         defaults,
-        std::env::temp_dir().join("Quirewise"),
+        temp_root,
     ) {
         Ok(services) => services,
         Err(error) => {

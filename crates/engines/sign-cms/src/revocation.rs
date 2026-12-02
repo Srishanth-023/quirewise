@@ -166,12 +166,26 @@ fn from_ocsp(
         .signature
         .as_bytes()
         .ok_or_else(|| "an OCSP signature of odd length".to_owned())?;
-    // The answer is signed by the issuer, or by a responder the issuer certified.
+    let produced = i64::try_from(
+        basic
+            .tbs_response_data
+            .produced_at
+            .0
+            .to_unix_duration()
+            .as_secs(),
+    )
+    .ok();
+    // The answer is signed by the issuer, or by a responder the issuer certified with
+    // id-kp-OCSPSigning valid at the time the response was produced (RFC 6960 Section 4.2.2.2).
     let mut signers: Vec<Cert> = vec![issuer.clone()];
     if let Some(extra) = &basic.certs {
         for c in extra {
             if let Ok(d) = c.to_der()
                 && let Ok(candidate) = Cert::parse(&d)
+                && !candidate.is_ca()
+                && candidate.may_sign_ocsp()
+                && produced
+                    .is_some_and(|at| candidate.not_before() <= at && at <= candidate.not_after())
                 && candidate.check_issued_by(issuer).is_ok()
             {
                 signers.push(candidate);
@@ -532,6 +546,81 @@ mod tests {
         };
         assert!(matches!(
             assess(&leaf, &issuer, &ev, Freshness::Live(t())),
+            Outcome::Unknown(_)
+        ));
+    }
+
+    #[test]
+    fn regression_ocsp_requires_ocspsigning_eku() {
+        use der::Encode;
+        use sha1::Digest;
+        use x509_cert::Certificate;
+        use x509_ocsp::{
+            BasicOcspResponse, CertId, CertStatus, OcspGeneralizedTime, OcspResponse, ResponderId,
+            ResponseData, SingleResponse,
+        };
+
+        let pki = Pki::ec_with_addresses();
+        let (leaf, issuer) = pair(&pki);
+        // Sign an OCSP Good response using an ordinary end-entity certificate issued by the same
+        // CA (no id-kp-OCSPSigning EKU) embedded in `BasicOcspResponse.certs`.
+        let forged_signer = Certificate::from_der(&pki.leaf_der).unwrap();
+        let issuer_cert = Certificate::from_der(&pki.issuer_der()).unwrap();
+        let name_der = issuer_cert.tbs_certificate.subject.to_der().unwrap();
+        let key_bits = issuer_cert
+            .tbs_certificate
+            .subject_public_key_info
+            .subject_public_key
+            .raw_bytes()
+            .to_vec();
+        let now_s = t();
+        let general = |unix: i64| {
+            OcspGeneralizedTime(
+                der::asn1::GeneralizedTime::from_unix_duration(std::time::Duration::from_secs(
+                    u64::try_from(unix).unwrap(),
+                ))
+                .unwrap(),
+            )
+        };
+        let single = SingleResponse {
+            cert_id: CertId {
+                hash_algorithm: crate::algo::Hash::Sha1.identifier(),
+                issuer_name_hash: der::asn1::OctetString::new(
+                    sha1::Sha1::digest(&name_der).to_vec(),
+                )
+                .unwrap(),
+                issuer_key_hash: der::asn1::OctetString::new(
+                    sha1::Sha1::digest(&key_bits).to_vec(),
+                )
+                .unwrap(),
+                serial_number: forged_signer.tbs_certificate.serial_number.clone(),
+            },
+            cert_status: CertStatus::good(),
+            this_update: general(now_s - 10),
+            next_update: Some(general(now_s + 3600)),
+            single_extensions: None,
+        };
+        let data = ResponseData {
+            version: Default::default(),
+            responder_id: ResponderId::ByName(forged_signer.tbs_certificate.subject.clone()),
+            produced_at: general(now_s - 10),
+            responses: vec![single],
+            response_extensions: None,
+        };
+        let (algorithm, signature) = pki.leaf_key.sign(&data.to_der().unwrap());
+        let basic = BasicOcspResponse {
+            tbs_response_data: data,
+            signature_algorithm: algorithm,
+            signature: der::asn1::BitString::from_bytes(&signature).unwrap(),
+            certs: Some(vec![forged_signer]),
+        };
+        let der = OcspResponse::successful(basic).unwrap().to_der().unwrap();
+        let ev = Evidence {
+            ocsp: vec![der],
+            crls: vec![],
+        };
+        assert!(matches!(
+            assess(&leaf, &issuer, &ev, Freshness::Live(now_s)),
             Outcome::Unknown(_)
         ));
     }

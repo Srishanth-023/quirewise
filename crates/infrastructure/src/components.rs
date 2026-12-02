@@ -17,7 +17,7 @@ use std::cmp::Ordering;
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 /// File name of the record written next to an installed component.
 pub const RECORD_FILE: &str = "component.json";
@@ -152,6 +152,7 @@ pub struct ComponentManager {
     downloader: Arc<dyn Downloader>,
     trust: ComponentTrust,
     arch: Arch,
+    lock: Mutex<()>,
 }
 
 impl ComponentManager {
@@ -168,6 +169,7 @@ impl ComponentManager {
             downloader,
             trust,
             arch,
+            lock: Mutex::new(()),
         }
     }
 
@@ -209,8 +211,13 @@ impl ComponentManager {
 
     /// Moves a verified payload into `components\<id>\<version>\`.
     fn unpack(&self, entry: &ComponentEntry, payload: &Path) -> Result<(), AppError> {
+        entry
+            .validate()
+            .map_err(|e| verify_failed(&e.to_string()))?;
         let target = self.store.version_dir(entry);
-        let partial = target.with_extension("partial");
+        let mut partial_os = target.as_os_str().to_os_string();
+        partial_os.push(".partial");
+        let partial = PathBuf::from(partial_os);
         let _ = fs::remove_dir_all(&partial);
         let result = extract_zip(payload, &partial).and_then(|()| {
             let record =
@@ -259,6 +266,9 @@ fn extract_zip(zip_path: &Path, dest: &Path) -> Result<(), AppError> {
         let Some(relative) = entry.enclosed_name() else {
             return Err(verify_failed("a file path leaves the install folder"));
         };
+        if has_unsafe_windows_component(&relative) {
+            return Err(verify_failed("a file path uses an unsafe Windows name"));
+        }
         // Links in a package could point outside the install folder.
         if entry
             .unix_mode()
@@ -288,6 +298,41 @@ fn extract_zip(zip_path: &Path, dest: &Path) -> Result<(), AppError> {
     Ok(())
 }
 
+fn has_unsafe_windows_component(relative: &Path) -> bool {
+    relative.components().any(|c| {
+        let s = c.as_os_str().to_string_lossy();
+        if s.contains(':') || s.ends_with([' ', '.']) {
+            return true;
+        }
+        let stem = s.split('.').next().unwrap_or("").to_ascii_uppercase();
+        matches!(
+            stem.as_str(),
+            "CON"
+                | "PRN"
+                | "AUX"
+                | "NUL"
+                | "COM1"
+                | "COM2"
+                | "COM3"
+                | "COM4"
+                | "COM5"
+                | "COM6"
+                | "COM7"
+                | "COM8"
+                | "COM9"
+                | "LPT1"
+                | "LPT2"
+                | "LPT3"
+                | "LPT4"
+                | "LPT5"
+                | "LPT6"
+                | "LPT7"
+                | "LPT8"
+                | "LPT9"
+        )
+    })
+}
+
 fn hex(bytes: &[u8]) -> String {
     use std::fmt::Write as _;
     bytes.iter().fold(String::new(), |mut out, b| {
@@ -315,6 +360,10 @@ impl ComponentInstaller for ComponentManager {
     }
 
     fn install(&self, id: &str, progress: &dyn ProgressSink) -> Result<ComponentEntry, AppError> {
+        let _guard = self
+            .lock
+            .lock()
+            .map_err(|_| AppError::internal("component lock"))?;
         let entry = self
             .available()?
             .into_iter()
@@ -342,6 +391,10 @@ impl ComponentInstaller for ComponentManager {
     }
 
     fn import(&self, package: &Path) -> Result<ComponentEntry, AppError> {
+        let _guard = self
+            .lock
+            .lock()
+            .map_err(|_| AppError::internal("component lock"))?;
         let file = File::open(package).map_err(|e| io_error("read the package", &e))?;
         let mut archive = zip::ZipArchive::new(file)
             .map_err(|_| verify_failed("the file is not a Quirewise package"))?;
@@ -411,6 +464,10 @@ impl ComponentInstaller for ComponentManager {
     }
 
     fn remove(&self, id: &str) -> Result<(), AppError> {
+        let _guard = self
+            .lock
+            .lock()
+            .map_err(|_| AppError::internal("component lock"))?;
         let valid = !id.is_empty()
             && id
                 .chars()
@@ -910,5 +967,37 @@ mod tests {
                 "{bad}"
             );
         }
+    }
+
+    #[test]
+    fn regression_component_version_cannot_escape_or_collide_partial() {
+        let dir = tempdir().unwrap();
+        let (net, keys) = (Network::new(), keys());
+        let payload = zip_of(&[("a.txt", b"x")]);
+        let mut evil = entry_for(&payload, "https://components.invalid/x.zip", "../escape");
+        evil.version = "../../escape".to_owned();
+        let pkg = dir.path().join("evil-ver.qwpkg");
+        fs::write(&pkg, package(&keys, &evil, &payload)).unwrap();
+        let m = manager(&dir.path().join("components"), &net, &keys);
+        assert_eq!(
+            m.import(&pkg).unwrap_err().code,
+            ErrorCode::ComponentVerifyFailed
+        );
+
+        let ads = zip_of(&[("file.txt:stream", b"bad")]);
+        let ads_entry = entry_for(&ads, "https://components.invalid/x.zip", "1.0.1");
+        let ads_pkg = dir.path().join("ads.qwpkg");
+        fs::write(&ads_pkg, package(&keys, &ads_entry, &ads)).unwrap();
+        assert_eq!(
+            m.import(&ads_pkg).unwrap_err().code,
+            ErrorCode::ComponentVerifyFailed
+        );
+
+        let v10 = zip_of(&[("a.txt", b"v10")]);
+        let e10 = entry_for(&v10, "https://components.invalid/10.zip", "1.0");
+        let p10 = dir.path().join("v10.qwpkg");
+        fs::write(&p10, package(&keys, &e10, &v10)).unwrap();
+        assert_eq!(m.import(&p10).unwrap().version, "1.0");
+        assert!(!dir.path().join("components/libreoffice/1.partial").exists());
     }
 }

@@ -36,6 +36,7 @@ quirewise-engine-ai-llamacpp = { path = "../engines/ai-llamacpp" }
 quirewise-engine-gs-plugin = { path = "../engines/gs-plugin", optional = true }
 
 [dev-dependencies]
+infrastructure = { package = "quirewise-infrastructure", path = "../infrastructure", features = ["test-loopback"] }
 test-support.workspace = true
 quirewise-cli = { path = "../cli" }
 tempfile = "3"

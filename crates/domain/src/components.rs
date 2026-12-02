@@ -68,11 +68,8 @@ impl ComponentEntry {
         {
             return bad("id must be 1 to 64 characters of a-z, 0-9 and -");
         }
-        if self.version.is_empty()
-            || self.version.len() > 64
-            || self.version.chars().any(char::is_control)
-        {
-            return bad("version is empty, too long or has control characters");
+        if !is_safe_version(&self.version) {
+            return bad("version contains unsafe path characters");
         }
         if !self.url.starts_with("https://")
             || self
@@ -95,6 +92,17 @@ impl ComponentEntry {
         }
         Ok(())
     }
+}
+
+fn is_safe_version(version: &str) -> bool {
+    !version.is_empty()
+        && version.len() <= 64
+        && !version.starts_with('.')
+        && !version.ends_with('.')
+        && !version.contains("..")
+        && version
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_' | b'+'))
 }
 
 impl ComponentManifest {
@@ -191,5 +199,33 @@ mod tests {
             components: vec![entry(), entry()],
         };
         assert!(dup.validate().is_err());
+    }
+
+    #[test]
+    fn regression_version_rejects_traversal_and_separators() {
+        for bad in [
+            "",
+            "..",
+            "../escape",
+            "1.0/../../x",
+            "1\\2",
+            "C:1",
+            ".1",
+            "1.",
+            "1 0",
+        ] {
+            let candidate = ComponentEntry {
+                version: bad.to_owned(),
+                ..entry()
+            };
+            assert!(candidate.validate().is_err(), "should reject {bad:?}");
+        }
+        for ok in ["1.0", "24.8.3", "2026-04-01_x64+1"] {
+            let candidate = ComponentEntry {
+                version: ok.to_owned(),
+                ..entry()
+            };
+            assert!(candidate.validate().is_ok(), "should accept {ok:?}");
+        }
     }
 }
