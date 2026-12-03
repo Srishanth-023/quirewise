@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
   Automated verification suite for Release-Common.ps1, build-desktop.ps1, and build-mobile.ps1.
 #>
