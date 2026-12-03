@@ -12,7 +12,8 @@ param(
     [Parameter(Mandatory)]
     [ValidateSet('x86_64-pc-windows-msvc', 'aarch64-pc-windows-msvc')]
     [string]$Target,
-    [string]$OutDir = 'release'
+    [string]$OutDir = 'release',
+    [string]$ZipName
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
@@ -22,9 +23,15 @@ $worker = Join-Path $stage "quirewise-worker-$Target.exe"
 if (-not (Test-Path $app)) { throw "App not found: $app. Build it first." }
 if (-not (Test-Path $worker)) { throw 'Run scripts/package/stage-installer.ps1 first.' }
 
-$version = (Select-String -Path (Join-Path $root 'Cargo.toml') -Pattern '^version\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
-$name = "Quirewise-$version-portable-$($Target.Split('-')[0])"
-$folder = Join-Path (Join-Path $root $OutDir) $name
+$tauriConfPath = Join-Path $root 'apps/desktop/src-tauri/tauri.conf.json'
+$version = if (Test-Path -LiteralPath $tauriConfPath -PathType Leaf) {
+    (Get-Content -Raw -LiteralPath $tauriConfPath | ConvertFrom-Json).version
+} else {
+    (Select-String -Path (Join-Path $root 'Cargo.toml') -Pattern '^version\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
+}
+$folderName = "Quirewise-$version-portable-$($Target.Split('-')[0])"
+$outBase = if ([IO.Path]::IsPathRooted($OutDir)) { $OutDir } else { Join-Path $root $OutDir }
+$folder = Join-Path $outBase $folderName
 if (Test-Path $folder) { Remove-Item -Recurse -Force $folder }
 $null = New-Item -ItemType Directory -Force $folder
 
@@ -38,7 +45,7 @@ foreach ($doc in 'LICENSE', 'docs/legal/THIRD_PARTY_NOTICES.md', 'docs/legal/PRI
 # The flag switches on portable mode: see AppPaths in the infrastructure crate.
 Set-Content -Path (Join-Path $folder 'portable.flag') -Value 'Delete this file to keep settings in the user profile instead.' -Encoding ascii
 
-$zip = "$folder.zip"
+$zip = if ($ZipName) { Join-Path $outBase $ZipName } else { "$folder.zip" }
 if (Test-Path $zip) { Remove-Item $zip }
 Compress-Archive -Path $folder -DestinationPath $zip -CompressionLevel Optimal
 # Clean up the uncompressed staging folder and installer staging to save disk space

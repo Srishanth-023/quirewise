@@ -118,8 +118,9 @@ fixtures/**/actual/
 # Installer staging (scripts/package/stage-installer.ps1)
 apps/desktop/src-tauri/staging/
 
-# build-msi.ps1 output
+# Legacy /dist/ output and centralized release archives
 /dist/
+/releases/
 
 # Flutter & Android mobile artifacts
 apps/mobile/build/

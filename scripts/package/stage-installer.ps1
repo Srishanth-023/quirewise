@@ -15,14 +15,15 @@ param(
     [Parameter(Mandatory)]
     [ValidateSet('x86_64-pc-windows-msvc', 'aarch64-pc-windows-msvc')]
     [string]$Target,
-    [switch]$SkipBuild
+    [switch]$SkipBuild,
+    [string]$ReleaseNotesPath
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $arch = if ($Target -like 'aarch64*') { 'arm64' } else { 'x64' }
 $stage = Join-Path $root 'apps/desktop/src-tauri/staging'
 $config = Get-Content -Raw -LiteralPath (Join-Path $root 'apps/desktop/src-tauri/tauri.conf.json') | ConvertFrom-Json
-$releaseNotes = Join-Path $root "docs/releases/$($config.version).md"
+$releaseNotes = if ($ReleaseNotesPath) { $ReleaseNotesPath } else { Join-Path $root "docs/releases/$($config.version).md" }
 if (-not (Test-Path -LiteralPath $releaseNotes -PathType Leaf)) { throw "Release notes are missing: $releaseNotes" }
 
 if (-not $SkipBuild) {

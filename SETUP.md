@@ -57,7 +57,7 @@ Run one cargo command at a time. The full checklist is in `docs/AGENTS.md` secti
 ## 5. Build installers
 
 - NSIS installer and the staging steps: `docs/guides/installation.md`.
-- MSI: `.\build-msi.ps1` (output in `dist\`).
+- MSI & Portable ZIP: `.\scripts\build-desktop.ps1` (output in `releases\desktop\<version>\`).
 - Portable zip: `scripts/package/make-portable.ps1 -Target x86_64-pc-windows-msvc`.
 
 Signing and release need the owner's certificate and keys; see `docs/guides/installation.md`.

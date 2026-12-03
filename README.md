@@ -38,7 +38,8 @@ The full checklist before a change is merged is in `docs/AGENTS.md` section 1.
 | `scripts/` | Fetch, stage, sign, SBOM and check scripts (`scripts/README.md`) |
 | `vendor/` | Downloaded engines and models (gitignored, filled by `scripts/fetch/fetch-*.ps1`) |
 | `docs/` | Guides, design, ADRs, per-tool docs, legal, project notes (`docs/README.md`) |
-| `build-msi.ps1` | One-step .msi build |
+| `scripts/build-desktop.ps1` | Independent Windows Desktop release manager (`releases/desktop/<ver>/`) |
+| `scripts/build-mobile.ps1` | Independent Android Mobile release manager (`releases/mobile/<ver>/`) |
 
 ## License
 

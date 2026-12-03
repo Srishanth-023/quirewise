@@ -12,3 +12,7 @@
   - `USE_BIOMETRIC`: Strictly for optional app lock preference.
   - `FOREGROUND_SERVICE` / `FOREGROUND_SERVICE_DATA_SYNC`: Declared only if long-running batch jobs require user-visible notification continuity cleanly compliant with Android 14+/15+ FGS types.
   - ZERO `MANAGE_EXTERNAL_STORAGE`, `READ_PHONE_STATE`, location, contacts, or advertising ID permissions (`AD_ID` removed explicitly).
+
+## 2. Independent Mobile Release Script
+
+Run `.\scripts\build-mobile.ps1` from any directory (interactively or with `-Version "X.Y.Z" -Format All -NonInteractive`). It manages independent SemVer history in `releases/mobile/latest.json`, monotonically increments Android `versionCode` in `apps/mobile/pubspec.yaml`, compiles 16 KB-aligned Rust/PDFium `.so` libraries, validates APK/AAB integrity (`aapt2` and `llvm-readelf`), generates `SHA256SUMS.txt` and `release.json`, and rolls back `pubspec.yaml` on failure.
