@@ -734,3 +734,95 @@ function Write-StageProgress {
         Write-BuildLogLine -LogPath $LogPath -Message $line
     }
 }
+
+function Write-ReleaseNotesMarkdown {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$StageDir,
+        [Parameter(Mandatory)][string]$RootDir,
+        [Parameter(Mandatory)]$ReleaseMeta,
+        [string]$PreviousVersion
+    )
+
+    $appName = [string]$ReleaseMeta.application_name
+    $version = [string]$ReleaseMeta.version
+    $buildNum = $ReleaseMeta.build_number
+    $platform = [string]$ReleaseMeta.target_platform
+    $archs = (@($ReleaseMeta.target_architectures) -join ', ')
+    $config = [string]$ReleaseMeta.build_configuration
+    $signing = [string]$ReleaseMeta.signing_status
+    $timestamp = [string]$ReleaseMeta.timestamp
+    $duration = $ReleaseMeta.build_duration_sec
+    $gitCommit = [string]$ReleaseMeta.git_commit
+    $gitBranch = [string]$ReleaseMeta.git_branch
+    $gitDirty = [bool]$ReleaseMeta.git_dirty
+
+    $lines = [System.Collections.Generic.List[string]]::new()
+    $lines.Add("# $appName v$version")
+    $lines.Add('')
+    $lines.Add('## Release Summary')
+    $lines.Add('')
+    $lines.Add('| Field | Value |')
+    $lines.Add('| :--- | :--- |')
+    $lines.Add("| Application | $appName |")
+    $lines.Add("| Version | ``$version`` (build #$buildNum) |")
+    if ($null -ne $ReleaseMeta.android_version_code) {
+        $lines.Add("| Android Version Code | ``$($ReleaseMeta.android_version_code)`` |")
+    }
+    if ($PreviousVersion) {
+        $lines.Add("| Previous Release | ``$PreviousVersion`` |")
+    }
+    $lines.Add("| Target | ``$platform`` ($archs) |")
+    $lines.Add("| Configuration | $config |")
+    $lines.Add("| Signing | $signing |")
+    $lines.Add("| Git | ``$gitBranch`` @ ``$gitCommit``$(if ($gitDirty) { ' (dirty)' } else { '' }) |")
+    $lines.Add("| Built At | $timestamp |")
+    $lines.Add("| Build Duration | ${duration}s |")
+    $lines.Add('')
+
+    $docNotesPath = Join-Path $RootDir "docs/releases/$version.md"
+    if (Test-Path -LiteralPath $docNotesPath -PathType Leaf) {
+        $lines.Add('## Highlights')
+        $lines.Add('')
+        $lines.Add(([IO.File]::ReadAllText($docNotesPath)).Trim())
+        $lines.Add('')
+    }
+
+    $lines.Add('## Artifacts')
+    $lines.Add('')
+    $lines.Add('| File | Size | SHA-256 |')
+    $lines.Add('| :--- | :--- | :--- |')
+    foreach ($art in @($ReleaseMeta.artifacts)) {
+        $sizeMb = ('{0:N2} MB' -f ($art.size_bytes / 1MB))
+        $lines.Add("| ``$($art.relative_path)`` | $sizeMb | ``$($art.sha256)`` |")
+    }
+    $lines.Add('')
+
+    $lines.Add('## Verification')
+    $lines.Add('')
+    $lines.Add("- Quality checks skipped: ``$([bool]$ReleaseMeta.checks_skipped)``")
+    if ($ReleaseMeta.test_results) {
+        $lines.Add("- Test summary: $($ReleaseMeta.test_results)")
+    }
+    $lines.Add('')
+
+    $gitCmd = Get-Command git -ErrorAction SilentlyContinue
+    if ($gitCmd -and (Test-Path -LiteralPath (Join-Path $RootDir '.git'))) {
+        $recentCommits = & git -C $RootDir log -n 10 --oneline 2>$null
+        if ($LASTEXITCODE -eq 0 -and $recentCommits) {
+            $lines.Add('## Recent Changes')
+            $lines.Add('')
+            foreach ($c in @($recentCommits)) {
+                if (-not [string]::IsNullOrWhiteSpace($c)) {
+                    $lines.Add("- $c")
+                }
+            }
+            $lines.Add('')
+        }
+    }
+
+    $outPath = Join-Path $StageDir 'RELEASE_NOTE.md'
+    $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
+    [IO.File]::WriteAllText($outPath, ($lines -join "`n"), $utf8NoBom)
+    return $outPath
+}

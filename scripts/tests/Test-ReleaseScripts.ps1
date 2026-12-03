@@ -148,6 +148,37 @@ try {
         Pop-Location
     }
 
+    # 14. RELEASE_NOTE.md generation
+    $notesStage = New-StagingSession -ReleasesRoot $relRoot -Platform 'mobile' -DirName '1.3.0'
+    $sampleMeta = [ordered]@{
+        application_name     = 'Quirewise Mobile'
+        version              = '1.3.0'
+        build_number         = 1
+        android_version_code = 8
+        timestamp            = '2026-12-03T13:15:00+05:30'
+        target_platform      = 'android'
+        target_architectures = @('arm64-v8a', 'x86_64')
+        build_configuration  = 'Release'
+        signing_status       = 'signed'
+        git_commit           = 'abc1234'
+        git_branch           = 'main'
+        git_dirty            = $false
+        checks_skipped       = $false
+        test_results         = 'flutter analyze clean; flutter test passed'
+        build_duration_sec   = 12.5
+        artifacts            = @(
+            [ordered]@{
+                relative_path = 'quirewise-1.3.0-arm64-v8a.apk'
+                size_bytes    = 20971520
+                sha256        = 'deadbeef'
+            }
+        )
+    }
+    $noteFile = Write-ReleaseNotesMarkdown -StageDir $notesStage.StageDir -RootDir $repoRoot -ReleaseMeta $sampleMeta -PreviousVersion '1.2.0'
+    $noteText = [IO.File]::ReadAllText($noteFile)
+    Assert-True ((Test-Path -LiteralPath $noteFile) -and $noteText -match '# Quirewise Mobile v1\.3\.0' -and $noteText -match 'quirewise-1\.3\.0-arm64-v8a\.apk' -and $noteText -match 'Previous Release') 'Write-ReleaseNotesMarkdown writes RELEASE_NOTE.md with version, artifacts, and previous release'
+    Remove-Item -LiteralPath $notesStage.StageDir -Recurse -Force -ErrorAction SilentlyContinue
+
     Write-Host ''
     Write-Host "ALL $passed RELEASE MANAGEMENT TESTS PASSED." -ForegroundColor Green
 }

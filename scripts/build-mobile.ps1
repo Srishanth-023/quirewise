@@ -363,6 +363,7 @@ try {
         build_status         = 'success'
     }
     Write-JsonAtomic -Path (Join-Path $session.StageDir 'release.json') -Data $releaseMeta
+    $null = Write-ReleaseNotesMarkdown -StageDir $session.StageDir -RootDir $root -ReleaseMeta $releaseMeta -PreviousVersion $history.PreviousVersion
 
     $latestPayload = [ordered]@{
         application_name     = 'Quirewise Mobile'
