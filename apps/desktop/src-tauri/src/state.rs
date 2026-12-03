@@ -120,7 +120,7 @@ impl AppState {
         let recipes = Recipes::new(
             Arc::new(JsonRecipeStore::with_vault(
                 paths.recipes_file,
-                Arc::new(infrastructure::Dpapi),
+                Arc::new(infrastructure::dpapi::Dpapi),
             )),
             Arc::new(SystemUnixClock),
         );
