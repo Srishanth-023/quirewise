@@ -23,7 +23,7 @@
 </script>
 
 <div class="shell">
-  <Header {route} {navOpen} {ontoggle} {onsearch} />
+  <Header {route} {navOpen} {ontoggle} {onsearch} {onroute} />
   <Nav {route} open={navOpen} {onroute} {ontool} />
   <main class="main" tabindex="-1" bind:this={main}>
     <div class="content" class:secondary={route !== 'home'}>

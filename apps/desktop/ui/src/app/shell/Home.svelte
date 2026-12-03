@@ -27,9 +27,12 @@
 </script>
 
 <div class="home">
-  <header>
-    <h1>{t('home.title')}</h1>
-    <p>{t('home.description')}</p>
+  <header class="hero">
+    <div>
+      <h1>{t('home.title')}</h1>
+      <p>{t('home.description')}</p>
+    </div>
+    <span class="privacy-pill">Offline &amp; local</span>
   </header>
 
   <DropZone active={dragging} {onchoose} />
@@ -62,6 +65,15 @@
 
 <style>
   .home { display: grid; gap: var(--space-6); max-width: 1120px; margin-inline: auto; }
+  .hero { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-3); }
+  .privacy-pill {
+    padding: 4px var(--space-3);
+    border-radius: var(--radius-pill);
+    background: var(--local-badge-bg);
+    color: var(--local-badge-text);
+    font-size: var(--text-xs);
+    font-weight: 600;
+  }
   h1 { margin: 0; font-size: clamp(28px, 4vw, var(--text-display)); letter-spacing: -0.025em; }
   h2 { margin: 0 0 var(--space-4); }
   p { margin: var(--space-3) 0 0; color: var(--text-muted); font-size: var(--text-md); }

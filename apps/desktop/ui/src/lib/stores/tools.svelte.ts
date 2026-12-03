@@ -13,7 +13,7 @@ const categories = [
   'convert-from-pdf', 'forms', 'security', 'validation', 'intelligence',
 ] as const satisfies readonly (ToolGroup | 'split' | 'layout' | 'scan')[];
 
-type Category = (typeof categories)[number];
+export type Category = (typeof categories)[number];
 
 const placements: Partial<Record<ToolId, Category>> = {
   'split-ranges': 'split', 'split-every-n': 'split', 'split-by-bookmarks': 'split',
@@ -23,6 +23,76 @@ const placements: Partial<Record<ToolId, Category>> = {
   'scan-to-pdf': 'scan', ocr: 'scan', deskew: 'scan',
   'digital-sign': 'forms', 'verify-signatures': 'forms', compare: 'validation',
 };
+
+/** Deterministic task synonyms for instant local discovery and Ctrl+K ranking. */
+export const TOOL_SYNONYMS: Record<string, string> = {
+  merge: 'combine join append concatenate pages',
+  organize: 'reorder rearrange pages sort move delete',
+  'split-ranges': 'divide separate extract pages range',
+  'extract-pages': 'pull keep subset pages',
+  'remove-pages': 'delete drop strip pages',
+  compress: 'shrink reduce smaller size optimize mb kb',
+  redact: 'black out censor hide remove sensitive text pii',
+  protect: 'encrypt password lock secure restrict',
+  unlock: 'decrypt remove password unprotect',
+  ocr: 'recognize text searchable scan tesseract',
+  'scan-to-pdf': 'camera scanner digitize paper',
+  'digital-sign': 'certificate pfx cryptographic signature',
+  'verify-signatures': 'check validate certificate signature trust',
+  'pdf-to-word': 'docx export document',
+  'pdf-to-excel': 'xlsx spreadsheet table',
+  'pdf-to-powerpoint': 'pptx slides',
+  'pdf-to-markdown': 'md plain text notes',
+  'html-to-pdf': 'web page render',
+  'images-to-pdf': 'jpg png photo picture combine',
+  'pdf-to-images': 'export png jpg rasterize',
+  sanitize: 'clean strip metadata javascript hidden',
+  watermark: 'stamp overlay confidential draft',
+  'page-numbers': 'pagination numbering footer',
+};
+
+/** Deterministic next-step recommendations after a tool completes. */
+export function nextToolsFor(toolId: string | null | undefined, available: ToolDescriptor[]): ToolDescriptor[] {
+  const map: Record<string, string[]> = {
+    merge: ['organize', 'compress', 'protect', 'page-numbers'],
+    ocr: ['compress', 'pdf-to-word', 'redact', 'protect'],
+    'scan-to-pdf': ['ocr', 'deskew', 'compress', 'protect'],
+    'images-to-pdf': ['ocr', 'compress', 'organize', 'protect'],
+    compress: ['protect', 'watermark', 'digital-sign', 'pdf-to-images'],
+    redact: ['sanitize', 'compress', 'protect', 'digital-sign'],
+    unlock: ['organize', 'edit-pdf', 'compress', 'redact'],
+    'extract-pages': ['compress', 'protect', 'watermark'],
+    'remove-pages': ['compress', 'page-numbers', 'protect'],
+    rotate: ['compress', 'crop', 'protect'],
+    'html-to-pdf': ['compress', 'protect', 'watermark'],
+  };
+  const wanted = (toolId && map[toolId]) || ['compress', 'organize', 'protect', 'ocr'];
+  return wanted
+    .filter((id) => id !== toolId)
+    .flatMap((id) => {
+      const match = available.find((t) => t.id === id);
+      return match ? [match] : [];
+    });
+}
+
+function readIdList(key: string): string[] {
+  try {
+    const raw = globalThis.localStorage?.getItem(key);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeIdList(key: string, values: string[]): void {
+  try {
+    globalThis.localStorage?.setItem(key, JSON.stringify(values));
+  } catch {
+    // Ignore storage quota or SSR-like environments.
+  }
+}
 
 /** The sidebar category reflects the user's task while IPC retains its registry groups. */
 export function toolCategory(tool: ToolDescriptor): Category {
@@ -35,6 +105,8 @@ class Tools {
   loaded = $state(false);
   loadFailed = $state(false);
   current = $state<string | null>(null);
+  favorites = $state<string[]>(readIdList('quirewise.favorites'));
+  recentIds = $state<string[]>(readIdList('quirewise.recentTools'));
 
   async load(): Promise<void> {
     this.loaded = false;
@@ -53,16 +125,45 @@ class Tools {
     return this.items.find((t) => t.id === this.current);
   }
 
-  select(id: string | null): void {
-    this.current = id;
+  get favoriteTools(): ToolDescriptor[] {
+    return this.favorites.flatMap((id) => {
+      const found = this.items.find((t) => t.id === id);
+      return found ? [found] : [];
+    });
   }
 
-  /** Matches every word in the tool's name or category, regardless of word order. */
+  get recentTools(): ToolDescriptor[] {
+    return this.recentIds.flatMap((id) => {
+      const found = this.items.find((t) => t.id === id);
+      return found ? [found] : [];
+    });
+  }
+
+  toggleFavorite(id: string): void {
+    const exists = this.favorites.includes(id);
+    this.favorites = exists ? this.favorites.filter((x) => x !== id) : [id, ...this.favorites].slice(0, 12);
+    writeIdList('quirewise.favorites', this.favorites);
+  }
+
+  isFavorite(id: string): boolean {
+    return this.favorites.includes(id);
+  }
+
+  select(id: string | null): void {
+    this.current = id;
+    if (id) {
+      this.recentIds = [id, ...this.recentIds.filter((x) => x !== id)].slice(0, 8);
+      writeIdList('quirewise.recentTools', this.recentIds);
+    }
+  }
+
+  /** Matches every word in the tool's name, category, id, or synonyms regardless of word order. */
   search(query: string): ToolDescriptor[] {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
     if (words.length === 0) return this.items;
     return this.items.filter((tool) => {
-      const text = `${toolName(tool)} ${t(`tools.group.${toolCategory(tool)}`)} ${tool.id}`.toLowerCase();
+      const syn = TOOL_SYNONYMS[tool.id] ?? '';
+      const text = `${toolName(tool)} ${t(`tools.group.${toolCategory(tool)}`)} ${tool.id} ${syn}`.toLowerCase();
       return words.every((word) => text.includes(word));
     });
   }

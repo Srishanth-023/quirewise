@@ -1,10 +1,11 @@
 <script module lang="ts">
-  export type Route = 'home' | 'recipes' | 'settings' | 'about' | 'license' | 'privacy' | 'terms';
+  export type Route = 'home' | 'tools' | 'jobs' | 'recipes' | 'settings' | 'about' | 'license' | 'privacy' | 'terms';
 </script>
 
 <script lang="ts">
   import { t } from '../../lib/i18n';
   import Icon from '../../lib/components/Icon.svelte';
+  import { jobs } from '../../lib/stores/jobs.svelte';
   import { tools, toolCategory, toolName } from '../../lib/stores/tools.svelte';
 
   interface Props {
@@ -27,6 +28,8 @@
 
   const primary = [
     { route: 'home', icon: 'house' },
+    { route: 'tools', icon: 'sliders-horizontal' },
+    { route: 'jobs', icon: 'play' },
     { route: 'recipes', icon: 'flow-arrow' },
   ] as const;
   const appLinks = [
@@ -43,7 +46,11 @@
       {#each primary as link (link.route)}
         <li>
           <button type="button" aria-current={route === link.route && !activeTool ? 'page' : undefined} onclick={() => onroute(link.route)}>
-            <Icon name={link.icon} /> {t(`nav.${link.route}`)}
+            <Icon name={link.icon} />
+            <span class="nav-label">{t(`nav.${link.route}`)}</span>
+            {#if link.route === 'jobs' && (jobs.running || jobs.results.length > 0)}
+              <span class="nav-count mono">{jobs.running ? '1' : jobs.results.length}</span>
+            {/if}
           </button>
         </li>
       {/each}
@@ -129,6 +136,17 @@
   }
   .top, .footer, .tools-head { padding: var(--space-4) var(--space-5); }
   .brand, .links button, .search, .category, .legal { display: flex; align-items: center; gap: var(--space-3); }
+  .nav-label { flex: 1; }
+  .nav-count {
+    min-width: 22px;
+    padding: 2px 7px;
+    border-radius: var(--radius-pill);
+    background: var(--selection);
+    color: var(--accent);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    text-align: center;
+  }
   .brand { margin: var(--space-2) 0 var(--space-5); gap: var(--space-4); font-size: var(--text-lg); font-weight: 600; }
   .brand span {
     display: grid;

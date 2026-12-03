@@ -422,97 +422,205 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
                         ),
                       ),
                     )
-                  : Column(
-                      children: [
-                        Expanded(
-                          child: Container(
-                            color: c.surface2,
-                            width: double.infinity,
-                            child: currentThumb == null
-                                ? const Center(child: CircularProgressIndicator())
-                                : InteractiveViewer(
-                                    minScale: 0.75,
-                                    maxScale: 4.5,
-                                    child: Center(
-                                      child: Container(
-                                        margin: const EdgeInsets.all(14),
-                                        decoration: BoxDecoration(
-                                          color: c.paper,
-                                          border: Border.all(color: c.border, width: 1),
-                                        ),
-                                        child: Image.memory(
-                                          currentThumb.pngBytes,
-                                          fit: BoxFit.contain,
-                                          gaplessPlayback: true,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                          ),
-                        ),
-                        if (pageCount > 0)
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 10,
-                            ),
-                            decoration: BoxDecoration(
-                              color: c.surface,
-                              border: Border(top: BorderSide(color: c.border, width: 1)),
-                            ),
-                            child: Row(
-                              children: [
-                                IconButton(
-                                  onPressed: _currentPage > 0
-                                      ? () => _goToPage(_currentPage - 1)
-                                      : null,
-                                  icon: const Icon(Icons.chevron_left),
-                                ),
-                                Expanded(
-                                  child: pageCount > 1
-                                      ? Slider(
-                                          value: _currentPage.toDouble(),
-                                          min: 0,
-                                          max: (pageCount - 1).toDouble(),
-                                          divisions: pageCount - 1,
-                                          label: 'Page ${_currentPage + 1}',
-                                          onChanged: (v) => _goToPage(v.round()),
-                                        )
-                                      : Center(
-                                          child: Text(
-                                            'Page 1 of 1',
-                                            style: theme.textTheme.bodySmall,
+                  : LayoutBuilder(
+                      builder: (context, constraints) {
+                        final showSupportingPane =
+                            constraints.maxWidth >= 720 && _report != null;
+                        final canvasPane = Column(
+                          children: [
+                            Expanded(
+                              child: Container(
+                                color: c.surface2,
+                                width: double.infinity,
+                                child: currentThumb == null
+                                    ? const Center(
+                                        child: CircularProgressIndicator(),
+                                      )
+                                    : InteractiveViewer(
+                                        minScale: 0.75,
+                                        maxScale: 4.5,
+                                        child: Center(
+                                          child: Container(
+                                            margin: const EdgeInsets.all(14),
+                                            decoration: BoxDecoration(
+                                              color: c.paper,
+                                              border: Border.all(
+                                                color: c.border,
+                                                width: 1,
+                                              ),
+                                            ),
+                                            child: Image.memory(
+                                              currentThumb.pngBytes,
+                                              fit: BoxFit.contain,
+                                              gaplessPlayback: true,
+                                            ),
                                           ),
                                         ),
-                                ),
-                                IconButton(
-                                  onPressed: _currentPage < pageCount - 1
-                                      ? () => _goToPage(_currentPage + 1)
-                                      : null,
-                                  icon: const Icon(Icons.chevron_right),
-                                ),
-                                const SizedBox(width: 4),
-                                InkWell(
-                                  borderRadius: BorderRadius.circular(4),
-                                  onTap: _showPageGridSheet,
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 6,
-                                    ),
-                                    child: Text(
-                                      '${_currentPage + 1} / $pageCount',
-                                      style: theme.textTheme.labelMedium?.copyWith(
-                                        fontWeight: FontWeight.w600,
-                                        color: c.accent,
                                       ),
-                                    ),
+                              ),
+                            ),
+                            if (pageCount > 0)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 10,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: c.surface,
+                                  border: Border(
+                                    top: BorderSide(color: c.border, width: 1),
                                   ),
                                 ),
-                              ],
+                                child: Row(
+                                  children: [
+                                    IconButton(
+                                      constraints: const BoxConstraints(
+                                        minWidth:
+                                            InkPaperSpacing.minTouchTarget,
+                                        minHeight:
+                                            InkPaperSpacing.minTouchTarget,
+                                      ),
+                                      onPressed: _currentPage > 0
+                                          ? () => _goToPage(_currentPage - 1)
+                                          : null,
+                                      icon: const Icon(Icons.chevron_left),
+                                    ),
+                                    Expanded(
+                                      child: pageCount > 1
+                                          ? Slider(
+                                              value: _currentPage.toDouble(),
+                                              min: 0,
+                                              max: (pageCount - 1).toDouble(),
+                                              divisions: pageCount - 1,
+                                              label: 'Page ${_currentPage + 1}',
+                                              onChanged: (v) =>
+                                                  _goToPage(v.round()),
+                                            )
+                                          : Center(
+                                              child: Text(
+                                                'Page 1 of 1',
+                                                style:
+                                                    theme.textTheme.bodySmall,
+                                              ),
+                                            ),
+                                    ),
+                                    IconButton(
+                                      constraints: const BoxConstraints(
+                                        minWidth:
+                                            InkPaperSpacing.minTouchTarget,
+                                        minHeight:
+                                            InkPaperSpacing.minTouchTarget,
+                                      ),
+                                      onPressed: _currentPage < pageCount - 1
+                                          ? () => _goToPage(_currentPage + 1)
+                                          : null,
+                                      icon: const Icon(Icons.chevron_right),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    InkWell(
+                                      borderRadius: BorderRadius.circular(4),
+                                      onTap: _showPageGridSheet,
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 6,
+                                        ),
+                                        child: Text(
+                                          '${_currentPage + 1} / $pageCount',
+                                          style: theme.textTheme.labelMedium
+                                              ?.copyWith(
+                                            fontWeight: FontWeight.w600,
+                                            color: c.accent,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ],
+                        );
+
+                        if (!showSupportingPane) return canvasPane;
+
+                        final report = _report!;
+                        return Row(
+                          children: [
+                            Expanded(flex: 3, child: canvasPane),
+                            VerticalDivider(
+                              width: 1,
+                              thickness: 1,
+                              color: c.border,
                             ),
-                          ),
-                      ],
+                            SizedBox(
+                              width: 300,
+                              child: ListView(
+                                padding: const EdgeInsets.all(16),
+                                children: [
+                                  Text(
+                                    'Document Facts',
+                                    style: theme.textTheme.titleSmall,
+                                  ),
+                                  const SizedBox(height: 10),
+                                  _FactRow(
+                                    label: 'Pages',
+                                    value: '${report.pageCount}',
+                                  ),
+                                  _FactRow(
+                                    label: 'Size',
+                                    value: formatBytesCompact(report.fileSize),
+                                  ),
+                                  _FactRow(
+                                    label: 'Encryption',
+                                    value: report.encryptionMethod ?? 'None',
+                                  ),
+                                  _FactRow(
+                                    label: 'Text Layer',
+                                    value: report.hasTextLayer ? 'Yes' : 'No',
+                                  ),
+                                  const SizedBox(height: 14),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    children: [
+                                      OutlinedButton.icon(
+                                        onPressed: () {
+                                          ref
+                                              .read(
+                                                appControllerProvider.notifier,
+                                              )
+                                              .selectDocument(widget.filePath);
+                                          context.push('/tool/rotate');
+                                        },
+                                        icon: const Icon(
+                                          Icons.rotate_right,
+                                          size: 16,
+                                        ),
+                                        label: const Text('Rotate'),
+                                      ),
+                                      OutlinedButton.icon(
+                                        onPressed: () {
+                                          ref
+                                              .read(
+                                                appControllerProvider.notifier,
+                                              )
+                                              .selectDocument(widget.filePath);
+                                          context.push('/tool/compress');
+                                        },
+                                        icon: const Icon(
+                                          Icons.compress,
+                                          size: 16,
+                                        ),
+                                        label: const Text('Compress'),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        );
+                      },
                     ),
     );
   }

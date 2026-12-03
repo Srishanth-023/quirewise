@@ -224,223 +224,276 @@ class _ToolExecutionScreenState extends ConsumerState<ToolExecutionScreen> {
 
     final inputs = _effectiveInputs(state, tool);
 
-    return Scaffold(
+    return PopScope(
+      canPop: !_running,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _running && context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Processing in isolated worker... please wait until completion.',
+              ),
+            ),
+          );
+        }
+      },
+      child: Scaffold(
       appBar: AppBar(
         title: Text(tool.displayName),
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        tool.isMultiFile
-                            ? 'Input Queue (${inputs.length} files)'
-                            : 'Selected Input',
-                        style: theme.textTheme.titleSmall,
-                      ),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (tool.id == 'scan-to-pdf' || tool.id == 'images-to-pdf')
-                            IconButton(
-                              tooltip: 'Capture Photo',
-                              onPressed: () async {
-                                final messenger = ScaffoldMessenger.of(context);
-                                try {
-                                  final scan = await controller.capturePhotoAndAdd();
-                                  if (scan != null) await _refreshPreview();
-                                } catch (e) {
-                                  messenger.showSnackBar(
-                                    SnackBar(content: Text(e.toString())),
-                                  );
-                                }
-                              },
-                              icon: const Icon(Icons.photo_camera_outlined, size: 20),
-                            ),
-                          TextButton.icon(
-                            onPressed: () async {
-                              await controller.pickAndAddDocuments(
-                                allowMultiple: tool.isMultiFile,
-                                mimeTypes: _mimeTypesForTool(tool.id),
-                              );
-                              await _refreshPreview();
-                            },
-                            icon: const Icon(Icons.add, size: 18),
-                            label: Text(_pickLabelForTool(tool)),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                  if (inputs.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      child: Text(
-                        tool.isMultiFile
-                            ? 'Add two or more PDFs to combine them in order.'
-                            : 'Choose a PDF to process safely in the isolated worker.',
-                        style: theme.textTheme.bodySmall?.copyWith(color: c.textMuted),
-                      ),
-                    )
-                  else
-                    for (var i = 0; i < inputs.length; i++)
-                      ListTile(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        leading: CircleAvatar(
-                          radius: 13,
-                          backgroundColor: c.accentSurface,
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final wide = constraints.maxWidth >= 840;
+          final inputAndOptions = <Widget>[
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
                           child: Text(
-                            '${i + 1}',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: c.accent,
-                              fontWeight: FontWeight.w700,
-                            ),
+                            tool.isMultiFile
+                                ? 'Input Queue (${inputs.length} files)'
+                                : 'Selected Input',
+                            style: theme.textTheme.titleSmall,
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                        title: Text(
-                          inputs[i].name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (tool.id == 'scan-to-pdf' || tool.id == 'images-to-pdf')
+                              IconButton(
+                                tooltip: 'Capture Photo',
+                                onPressed: () async {
+                                  final messenger = ScaffoldMessenger.of(context);
+                                  try {
+                                    final scan = await controller.capturePhotoAndAdd();
+                                    if (scan != null) await _refreshPreview();
+                                  } catch (e) {
+                                    messenger.showSnackBar(
+                                      SnackBar(content: Text(e.toString())),
+                                    );
+                                  }
+                                },
+                                icon: const Icon(Icons.photo_camera_outlined, size: 20),
+                              ),
+                            TextButton.icon(
+                              onPressed: () async {
+                                await controller.pickAndAddDocuments(
+                                  allowMultiple: tool.isMultiFile,
+                                  mimeTypes: _mimeTypesForTool(tool.id),
+                                );
+                                await _refreshPreview();
+                              },
+                              icon: const Icon(Icons.add, size: 18),
+                              label: Text(_pickLabelForTool(tool)),
+                            ),
+                          ],
                         ),
-                        subtitle: Text(
-                          [
-                            formatBytesCompact(inputs[i].sizeBytes),
-                            if (inputs[i].report != null)
-                              '${inputs[i].report!.pageCount} pages',
-                          ].join(' | '),
+                      ],
+                    ),
+                    if (inputs.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Text(
+                          tool.isMultiFile
+                              ? 'Add two or more PDFs to combine them in order.'
+                              : 'Choose a PDF to process safely in the isolated worker.',
                           style: theme.textTheme.bodySmall?.copyWith(color: c.textMuted),
                         ),
-                        trailing: tool.isMultiFile && inputs.length > 1
-                            ? Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  IconButton(
-                                    icon: const Icon(Icons.arrow_upward, size: 18),
-                                    onPressed: i > 0
-                                        ? () => controller.moveWorkspaceDoc(i, i - 1)
-                                        : null,
-                                  ),
-                                  IconButton(
-                                    icon: const Icon(Icons.arrow_downward, size: 18),
-                                    onPressed: i < inputs.length - 1
-                                        ? () => controller.moveWorkspaceDoc(i, i + 1)
-                                        : null,
-                                  ),
-                                ],
-                              )
-                            : null,
+                      )
+                    else
+                      for (var i = 0; i < inputs.length; i++)
+                        ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          leading: CircleAvatar(
+                            radius: 13,
+                            backgroundColor: c.accentSurface,
+                            child: Text(
+                              '${i + 1}',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: c.accent,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          title: Text(
+                            inputs[i].name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          subtitle: Text(
+                            [
+                              formatBytesCompact(inputs[i].sizeBytes),
+                              if (inputs[i].report != null)
+                                '${inputs[i].report!.pageCount} pages',
+                            ].join(' | '),
+                            style: theme.textTheme.bodySmall?.copyWith(color: c.textMuted),
+                          ),
+                          trailing: tool.isMultiFile && inputs.length > 1
+                              ? Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    IconButton(
+                                      icon: const Icon(Icons.arrow_upward, size: 18),
+                                      onPressed: i > 0
+                                          ? () => controller.moveWorkspaceDoc(i, i - 1)
+                                          : null,
+                                    ),
+                                    IconButton(
+                                      icon: const Icon(Icons.arrow_downward, size: 18),
+                                      onPressed: i < inputs.length - 1
+                                          ? () => controller.moveWorkspaceDoc(i, i + 1)
+                                          : null,
+                                    ),
+                                  ],
+                                )
+                              : null,
+                        ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Options', style: theme.textTheme.titleSmall),
+                    const SizedBox(height: 12),
+                    ..._buildOptionWidgets(tool),
+                  ],
+                ),
+              ),
+            ),
+          ];
+
+          final executionAndResults = <Widget>[
+            if (_previewName != null) ...[
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                decoration: BoxDecoration(
+                  color: c.surface,
+                  borderRadius: BorderRadius.circular(InkPaperTheme.controlRadius),
+                  border: Border.all(color: c.border, width: 1),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.label_outline, size: 18, color: c.textMuted),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Output name preview: $_previewName',
+                        style: theme.textTheme.bodySmall?.copyWith(color: c.textMuted),
                       ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 14),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Options', style: theme.textTheme.titleSmall),
-                  const SizedBox(height: 12),
-                  ..._buildOptionWidgets(tool),
-                ],
-              ),
-            ),
-          ),
-          if (_previewName != null) ...[
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                color: c.surface,
-                borderRadius: BorderRadius.circular(InkPaperTheme.controlRadius),
-                border: Border.all(color: c.border, width: 1),
-              ),
-              child: Row(
-                children: [
-                  Icon(Icons.label_outline, size: 18, color: c.textMuted),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Output name preview: $_previewName',
-                      style: theme.textTheme.bodySmall?.copyWith(color: c.textMuted),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
+              const SizedBox(height: 12),
+            ],
+            if (_validationError != null) ...[
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: c.accentSurface,
+                  borderRadius: BorderRadius.circular(InkPaperTheme.controlRadius),
+                  border: Border.all(color: c.danger, width: 1),
+                ),
+                child: Text(
+                  _validationError!,
+                  style: TextStyle(color: c.danger, fontWeight: FontWeight.w500),
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
+            FilledButton.icon(
+              onPressed: (_running || !tool.isAvailable) ? null : () => _run(tool),
+              icon: _running
+                  ? SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: c.onAccent,
+                      ),
+                    )
+                  : const Icon(Icons.play_arrow_outlined),
+              label: Text(_running ? 'Processing in Isolated Worker...' : 'Run ${tool.displayName}'),
             ),
-          ],
-          if (_validationError != null) ...[
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: c.accentSurface,
-                borderRadius: BorderRadius.circular(InkPaperTheme.controlRadius),
-                border: Border.all(color: c.danger, width: 1),
-              ),
-              child: Text(
-                _validationError!,
-                style: TextStyle(color: c.danger, fontWeight: FontWeight.w500),
-              ),
-            ),
-          ],
-          const SizedBox(height: 16),
-          FilledButton.icon(
-            onPressed: (_running || !tool.isAvailable) ? null : () => _run(tool),
-            icon: _running
-                ? SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: c.onAccent,
-                    ),
-                  )
-                : const Icon(Icons.play_arrow_outlined),
-            label: Text(_running ? 'Processing in Isolated Worker...' : 'Run ${tool.displayName}'),
-          ),
-          if (_latestJob != null) ...[
-            Builder(
-              builder: (ctx) {
-                var liveJob = _latestJob!;
-                for (final j in state.jobs) {
-                  if (j.id == _latestJob!.id) {
-                    liveJob = j;
-                    break;
+            if (_latestJob != null) ...[
+              Builder(
+                builder: (ctx) {
+                  var liveJob = _latestJob!;
+                  for (final j in state.jobs) {
+                    if (j.id == _latestJob!.id) {
+                      liveJob = j;
+                      break;
+                    }
                   }
-                }
-                if (liveJob.outputs.isEmpty) return const SizedBox.shrink();
-                return Padding(
-                  padding: const EdgeInsets.only(top: 20),
-                  child: StagedOutputsSection(
-                    job: liveJob,
-                    onChainOutput: (out) async {
-                      await controller.addStagedOutputToWorkspace(out);
-                      if (context.mounted) {
-                        context.push(
-                          '/viewer?path=${Uri.encodeComponent(out.path)}',
-                        );
-                      }
-                    },
-                  ),
-                );
-              },
-            ),
-          ],
-        ],
+                  if (liveJob.outputs.isEmpty) return const SizedBox.shrink();
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 20),
+                    child: StagedOutputsSection(
+                      job: liveJob,
+                      onChainOutput: (out) async {
+                        await controller.addStagedOutputToWorkspace(out);
+                        if (context.mounted) {
+                          context.push(
+                            '/viewer?path=${Uri.encodeComponent(out.path)}',
+                          );
+                        }
+                      },
+                    ),
+                  );
+                },
+              ),
+            ],
+          ];
+
+          if (!wide) {
+            return ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                ...inputAndOptions,
+                const SizedBox(height: 12),
+                ...executionAndResults,
+              ],
+            );
+          }
+
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                flex: 3,
+                child: ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: inputAndOptions,
+                ),
+              ),
+              VerticalDivider(width: 1, thickness: 1, color: c.border),
+              Expanded(
+                flex: 2,
+                child: ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: executionAndResults,
+                ),
+              ),
+            ],
+          );
+        },
       ),
+    ),
     );
   }
 
@@ -937,9 +990,12 @@ class StagedOutputsSection extends ConsumerWidget {
               children: [
                 Icon(Icons.check_circle_outline, color: c.success, size: 20),
                 const SizedBox(width: 8),
-                Text(
-                  'Staged Outputs (${job.outputs.length})',
-                  style: theme.textTheme.titleSmall,
+                Expanded(
+                  child: Text(
+                    'Staged Outputs (${job.outputs.length})',
+                    style: theme.textTheme.titleSmall,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
               ],
             ),
@@ -1046,6 +1102,37 @@ class StagedOutputsSection extends ConsumerWidget {
                           ),
                       ],
                     ),
+                    if (out.isPdf) ...[
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            'Continue with:',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: c.textMuted,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          for (final next in const [
+                            ('compress', 'Compress'),
+                            ('protect', 'Protect'),
+                            ('watermark', 'Watermark'),
+                          ])
+                            ActionChip(
+                              label: Text(next.$2),
+                              onPressed: () async {
+                                await controller.addStagedOutputToWorkspace(out);
+                                if (context.mounted) {
+                                  context.push('/tool/${next.$1}');
+                                }
+                              },
+                            ),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               ),

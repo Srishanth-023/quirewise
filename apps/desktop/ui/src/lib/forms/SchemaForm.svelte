@@ -76,10 +76,39 @@
   function listLabel(field: Field): string {
     return tDynamic(`option.${tool.id}.${field.key}`, tDynamic(`option.${field.key}`, field.key.replaceAll('_', ' ')));
   }
+
+  const ADVANCED_KEYS = new Set([
+    'object_streams',
+    'dpi',
+    'margin_mm',
+    'scale_percent',
+    'load_timeout_s',
+    'custom_width_mm',
+    'custom_height_mm',
+    'linearize',
+    'subset_fonts',
+    'xmp_metadata',
+    'strip_metadata',
+  ]);
+  const SECURITY_KEYS = new Set(['password', 'owner_password', 'user_password', 'permissions', 'certificate']);
+
+  const visibleFields = $derived(fields.filter((f) => drawable(f) && visible(f)));
+  const hasPrimary = $derived(
+    visibleFields.some((f) => SECURITY_KEYS.has(f.key) || !ADVANCED_KEYS.has(f.key)),
+  );
+  const primaryFields = $derived(
+    hasPrimary
+      ? visibleFields.filter((f) => SECURITY_KEYS.has(f.key) || !ADVANCED_KEYS.has(f.key))
+      : visibleFields,
+  );
+  const advancedFields = $derived(
+    hasPrimary
+      ? visibleFields.filter((f) => !SECURITY_KEYS.has(f.key) && ADVANCED_KEYS.has(f.key))
+      : [],
+  );
 </script>
 
-<form class="form" aria-label={t('options.formLabel', { tool: toolName(tool) })} onsubmit={(e) => e.preventDefault()}>
-  {#each fields.filter((f) => drawable(f) && visible(f)) as field (field.key)}
+{#snippet renderField(field: Field)}
     {#if field.kind === 'group' && hints.aiPicker?.includes(field.key)}
       <AiPicker
         id={`${tool.id}-${field.key}`}
@@ -184,7 +213,22 @@
         onchange={(v) => store.set(tool, field.key, v)}
       />
     {/if}
+{/snippet}
+
+<form class="form" aria-label={t('options.formLabel', { tool: toolName(tool) })} onsubmit={(e) => e.preventDefault()}>
+  {#each primaryFields as field (field.key)}
+    {@render renderField(field)}
   {/each}
+  {#if advancedFields.length > 0}
+    <details class="advanced">
+      <summary>Advanced options ({advancedFields.length})</summary>
+      <div class="advanced-body">
+        {#each advancedFields as field (field.key)}
+          {@render renderField(field)}
+        {/each}
+      </div>
+    </details>
+  {/if}
   {#if fields.some(drawable)}
     <button type="button" class="reset" onclick={() => store.reset(tool)}>{t('options.reset')}</button>
   {:else}
@@ -257,5 +301,23 @@
   .none {
     margin: 0;
     color: var(--text-muted);
+  }
+  .advanced {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-panel);
+    padding: var(--space-3) var(--space-4);
+    background: var(--surface-raised);
+  }
+  .advanced summary {
+    cursor: pointer;
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--text-secondary);
+  }
+  .advanced-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    margin-top: var(--space-4);
   }
 </style>

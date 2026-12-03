@@ -51,31 +51,41 @@ class HomeScreen extends ConsumerWidget {
                 child: Icon(Icons.menu_book_outlined, size: 16, color: c.accent),
               ),
               const SizedBox(width: 10),
-              const Text('Quirewise'),
+              const Flexible(
+                child: Text(
+                  'Quirewise',
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
             ],
           ),
           actions: [
-            Container(
-              margin: const EdgeInsets.only(right: 12),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(
-                color: c.accentSurface,
-                borderRadius: BorderRadius.circular(4),
-                border: Border.all(color: c.border, width: 1),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.shield_outlined, size: 14, color: c.accent),
-                  const SizedBox(width: 5),
-                  Text(
-                    'Offline Sandbox',
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: c.accent,
-                      fontWeight: FontWeight.w600,
+            Flexible(
+              child: Container(
+                margin: const EdgeInsets.only(right: 12),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: c.accentSurface,
+                  borderRadius: BorderRadius.circular(4),
+                  border: Border.all(color: c.border, width: 1),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.shield_outlined, size: 14, color: c.accent),
+                    const SizedBox(width: 5),
+                    Flexible(
+                      child: Text(
+                        'Offline Sandbox',
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: c.accent,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ],

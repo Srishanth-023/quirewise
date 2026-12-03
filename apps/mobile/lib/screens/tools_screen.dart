@@ -15,6 +15,34 @@ class ToolsScreen extends ConsumerStatefulWidget {
 class _ToolsScreenState extends ConsumerState<ToolsScreen> {
   String _search = '';
   bool _onlyAvailable = false;
+  ToolEntry? _selectedTool;
+  final Set<String> _favoriteIds = {'merge', 'compress', 'protect'};
+
+  static const _synonyms = <String, List<String>>{
+    'merge': ['combine', 'join', 'append'],
+    'split': ['separate', 'divide', 'burst'],
+    'compress': ['shrink', 'reduce', 'smaller', 'optimize'],
+    'rotate': ['turn', 'orientation', 'landscape'],
+    'protect': ['encrypt', 'password', 'lock'],
+    'unlock': ['decrypt', 'remove password'],
+    'redact': ['black out', 'censor', 'sanitize'],
+    'ocr': ['searchable', 'recognize text', 'scan text'],
+    'watermark': ['stamp', 'overlay'],
+    'extract-pages': ['pull pages', 'keep pages'],
+    'remove-pages': ['delete pages', 'drop pages'],
+  };
+
+  bool _matchesQuery(ToolEntry tool, String q) {
+    if (tool.displayName.toLowerCase().contains(q) ||
+        tool.id.toLowerCase().contains(q) ||
+        tool.label.toLowerCase().contains(q) ||
+        tool.groupDisplayName.toLowerCase().contains(q)) {
+      return true;
+    }
+    final syns = _synonyms[tool.id];
+    if (syns == null) return false;
+    return syns.any((s) => s.contains(q));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -25,11 +53,7 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen> {
     final filtered = state.tools.where((tool) {
       if (_onlyAvailable && !tool.isAvailable) return false;
       if (_search.isEmpty) return true;
-      final q = _search.toLowerCase();
-      return tool.displayName.toLowerCase().contains(q) ||
-          tool.id.toLowerCase().contains(q) ||
-          tool.label.toLowerCase().contains(q) ||
-          tool.groupDisplayName.toLowerCase().contains(q);
+      return _matchesQuery(tool, _search.toLowerCase());
     }).toList();
 
     final grouped = <String, List<ToolEntry>>{};
@@ -37,98 +61,150 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen> {
       grouped.putIfAbsent(t.groupDisplayName, () => []).add(t);
     }
 
-    final availableCount =
-        state.tools.where((t) => t.isAvailable).length;
+    final availableCount = state.tools.where((t) => t.isAvailable).length;
 
-    return CustomScrollView(
-      slivers: [
-        SliverAppBar(
-          floating: true,
-          title: const Text('Tools'),
-          bottom: PreferredSize(
-            preferredSize: const Size.fromHeight(98),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  TextField(
-                    decoration: const InputDecoration(
-                      hintText: 'Search all 68 capabilities...',
-                      prefixIcon: Icon(Icons.search, size: 20),
-                      isDense: true,
-                    ),
-                    onChanged: (v) => setState(() => _search = v.trim()),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      FilterChip(
-                        label: Text('Ready on Android ($availableCount)'),
-                        selected: _onlyAvailable,
-                        onSelected: (v) => setState(() => _onlyAvailable = v),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        '${filtered.length} shown',
-                        style: theme.textTheme.bodySmall?.copyWith(color: c.textMuted),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        if (filtered.isEmpty)
-          const SliverFillRemaining(
-            hasScrollBody: false,
-            child: Center(
-              child: Text('No matching tools found.'),
-            ),
-          )
-        else
-          SliverPadding(
-            padding: const EdgeInsets.all(16),
-            sliver: SliverList.builder(
-              itemCount: grouped.length,
-              itemBuilder: (context, idx) {
-                final groupName = grouped.keys.elementAt(idx);
-                final items = grouped[groupName]!;
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 18),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide = constraints.maxWidth >= 760;
+        final activeDetail = _selectedTool != null &&
+                filtered.any((t) => t.id == _selectedTool!.id)
+            ? _selectedTool!
+            : (filtered.isNotEmpty ? filtered.first : null);
+
+        final listPane = CustomScrollView(
+          slivers: [
+            SliverAppBar(
+              floating: true,
+              title: const Text('Tools'),
+              bottom: PreferredSize(
+                preferredSize: const Size.fromHeight(98),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        groupName.toUpperCase(),
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: c.accent,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.9,
+                      TextField(
+                        decoration: InputDecoration(
+                          hintText:
+                              'Search ${state.tools.length} tools (e.g. combine, shrink)...',
+                          prefixIcon: const Icon(Icons.search, size: 20),
+                          isDense: true,
                         ),
+                        onChanged: (v) => setState(() => _search = v.trim()),
                       ),
                       const SizedBox(height: 8),
-                      Card(
-                        child: Column(
-                          children: [
-                            for (var i = 0; i < items.length; i++) ...[
-                              _ToolRow(
-                                tool: items[i],
-                                onTap: () => _handleToolTap(context, items[i]),
+                      Row(
+                        children: [
+                          Flexible(
+                            child: FilterChip(
+                              label: Text(
+                                'Ready on Android ($availableCount)',
+                                overflow: TextOverflow.ellipsis,
                               ),
-                              if (i < items.length - 1) const Divider(height: 1),
-                            ],
-                          ],
-                        ),
+                              selected: _onlyAvailable,
+                              onSelected: (v) =>
+                                  setState(() => _onlyAvailable = v),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            '${filtered.length} shown',
+                            style: theme.textTheme.bodySmall
+                                ?.copyWith(color: c.textMuted),
+                          ),
+                        ],
                       ),
                     ],
                   ),
-                );
-              },
+                ),
+              ),
             ),
-          ),
-      ],
+            if (filtered.isEmpty)
+              const SliverFillRemaining(
+                hasScrollBody: false,
+                child: Center(
+                  child: Text('No matching tools found.'),
+                ),
+              )
+            else
+              SliverPadding(
+                padding: const EdgeInsets.all(16),
+                sliver: SliverList.builder(
+                  itemCount: grouped.length,
+                  itemBuilder: (context, idx) {
+                    final groupName = grouped.keys.elementAt(idx);
+                    final items = grouped[groupName]!;
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 18),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            groupName.toUpperCase(),
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: c.accent,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.9,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Card(
+                            child: Column(
+                              children: [
+                                for (var i = 0; i < items.length; i++) ...[
+                                  _ToolRow(
+                                    tool: items[i],
+                                    selected:
+                                        wide && activeDetail?.id == items[i].id,
+                                    isFavorite:
+                                        _favoriteIds.contains(items[i].id),
+                                    onToggleFavorite: () => setState(() {
+                                      if (!_favoriteIds.add(items[i].id)) {
+                                        _favoriteIds.remove(items[i].id);
+                                      }
+                                    }),
+                                    onTap: () {
+                                      if (wide) {
+                                        setState(
+                                            () => _selectedTool = items[i]);
+                                      } else {
+                                        _handleToolTap(context, items[i]);
+                                      }
+                                    },
+                                  ),
+                                  if (i < items.length - 1)
+                                    const Divider(height: 1),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+          ],
+        );
+
+        if (!wide) return listPane;
+
+        return Row(
+          children: [
+            Expanded(flex: 5, child: listPane),
+            VerticalDivider(width: 1, thickness: 1, color: c.border),
+            Expanded(
+              flex: 4,
+              child: activeDetail == null
+                  ? const Center(child: Text('Select a tool to inspect details.'))
+                  : _ToolDetailPane(
+                      tool: activeDetail,
+                      onOpen: () => _handleToolTap(context, activeDetail),
+                    ),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -192,10 +268,19 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen> {
 }
 
 class _ToolRow extends StatelessWidget {
-  const _ToolRow({required this.tool, required this.onTap});
+  const _ToolRow({
+    required this.tool,
+    required this.onTap,
+    this.selected = false,
+    this.isFavorite = false,
+    this.onToggleFavorite,
+  });
 
   final ToolEntry tool;
   final VoidCallback onTap;
+  final bool selected;
+  final bool isFavorite;
+  final VoidCallback? onToggleFavorite;
 
   @override
   Widget build(BuildContext context) {
@@ -208,6 +293,9 @@ class _ToolRow extends StatelessWidget {
     };
 
     return ListTile(
+      selected: selected,
+      selectedTileColor: c.accentSurface,
+      minVerticalPadding: 10,
       title: Text(tool.displayName),
       subtitle: Text(
         tool.isMultiFile ? 'Combines multiple files' : 'Per-document operation',
@@ -216,6 +304,20 @@ class _ToolRow extends StatelessWidget {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (onToggleFavorite != null)
+            IconButton(
+              constraints: const BoxConstraints(
+                minWidth: InkPaperSpacing.minTouchTarget,
+                minHeight: InkPaperSpacing.minTouchTarget,
+              ),
+              tooltip: isFavorite ? 'Unpin tool' : 'Pin tool',
+              icon: Icon(
+                isFavorite ? Icons.star : Icons.star_border,
+                size: 18,
+                color: isFavorite ? c.accent : c.textMuted,
+              ),
+              onPressed: onToggleFavorite,
+            ),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
             decoration: BoxDecoration(
@@ -239,6 +341,52 @@ class _ToolRow extends StatelessWidget {
         ],
       ),
       onTap: onTap,
+    );
+  }
+}
+
+class _ToolDetailPane extends StatelessWidget {
+  const _ToolDetailPane({required this.tool, required this.onOpen});
+
+  final ToolEntry tool;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.inkColors;
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            tool.groupDisplayName.toUpperCase(),
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: c.accent,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.9,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(tool.displayName, style: theme.textTheme.headlineSmall),
+          const SizedBox(height: 12),
+          Text(
+            tool.isMultiFile
+                ? 'Accepts multiple documents in queue order and stages non-destructive outputs.'
+                : 'Runs per selected PDF inside the isolated Android worker process.',
+            style: theme.textTheme.bodyMedium?.copyWith(color: c.textMuted),
+          ),
+          const SizedBox(height: 20),
+          FilledButton.icon(
+            onPressed: onOpen,
+            icon: Icon(
+              tool.isAvailable ? Icons.play_arrow_outlined : Icons.info_outline,
+            ),
+            label: Text(tool.isAvailable ? 'Configure & Run' : 'View Availability'),
+          ),
+        ],
+      ),
     );
   }
 }

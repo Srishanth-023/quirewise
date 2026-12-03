@@ -8,6 +8,8 @@
   import { buildCommands } from '../lib/components/CommandPalette/buildCommands';
   import Settings from '../lib/features/settings/View.svelte';
   import Recipes from '../lib/features/recipes/View.svelte';
+  import CatalogView from '../lib/features/tools/CatalogView.svelte';
+  import JobsView from '../lib/features/jobs/JobsView.svelte';
   import { recipes } from '../lib/features/recipes/recipes.svelte';
   import Shortcuts from '../lib/features/shortcuts/View.svelte';
   import { files } from '../lib/stores/files.svelte';
@@ -102,6 +104,8 @@
       openFiles: () => void pickAndAdd(),
       showShortcuts: () => (shortcutsOpen = true),
       openSettings: () => show('settings'),
+      openTools: () => show('tools'),
+      openJobs: () => show('jobs'),
       useRecipe: (id) => {
         show('recipes');
         recipes.chosen = id;
@@ -124,7 +128,13 @@
     if (action === 'palette') void openPalette();
     else if (action === 'open-files') void pickAndAdd();
     else if (action === 'shortcuts') shortcutsOpen = true;
-    else if (action === 'confirm-cancel' && jobs.current !== null && !jobs.cancelling) confirmCancel = true;
+    else if (action === 'find-in-doc') {
+      const searchBox = document.querySelector<HTMLInputElement>('nav [role="searchbox"], main input[type="search"]');
+      searchBox?.focus();
+    } else if (action === 'save-outputs') {
+      const saveBtn = document.querySelector<HTMLButtonElement>('[data-action="save-outputs"]');
+      saveBtn?.click();
+    } else if (action === 'confirm-cancel' && jobs.current !== null && !jobs.cancelling) confirmCancel = true;
     else if (action === 'run' && tools.selected) void jobs.run(tools.selected);
   }
 
@@ -181,6 +191,10 @@
         onanother={() => void openPalette()}
       />
     {/if}
+  {:else if route === 'tools'}
+    <CatalogView ontool={selectTool} />
+  {:else if route === 'jobs'}
+    <JobsView onbrowse={() => navigate('tools')} onworkspace={() => show('home')} oncancel={() => (confirmCancel = true)} />
   {:else if route === 'recipes'}
     <Recipes />
   {:else if route === 'settings'}

@@ -73,7 +73,7 @@ async function invoke(cmd: string, args: Record<string, unknown> = {}): Promise<
     case 'app_version':
       return '0.1.0';
     case 'list_tools':
-      return new URLSearchParams(location.search).has('tools') ? previewTools : [];
+      return new URLSearchParams(location.search).has('emptyTools') ? [] : previewTools;
     case 'pick_paths':
       return args.kind === 'image' ? ['C:/Docs/logo.png'] : ['C:/Docs/notes.txt'];
     case 'components_installed':

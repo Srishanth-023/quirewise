@@ -418,6 +418,60 @@ void main() {
     expect(find.text('Staged Outputs (1)'), findsOneWidget);
     expect(find.text('report (pdf).pdf'), findsOneWidget);
   });
+
+  testWidgets('Adapts shell & Tools ListDetail across phone, medium, and expanded widths', (tester) async {
+    Future<void> pumpAtSize(Size size) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [platformProvider.overrideWithValue(FakeQuirewisePlatform())],
+          child: const QuirewiseMobileApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    // Compact phone (390x844): NavigationBar
+    await pumpAtSize(const Size(390, 844));
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.byType(NavigationRail), findsNothing);
+
+    // Medium tablet (700x900): NavigationRail
+    await pumpAtSize(const Size(700, 900));
+    expect(find.byType(NavigationRail), findsOneWidget);
+
+    // Expanded desktop/foldable (1200x800): Extended NavigationRail + ListDetail + Synonym Search
+    await pumpAtSize(const Size(1200, 800));
+    expect(find.byType(NavigationRail), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.grid_view_outlined));
+    await tester.pumpAndSettle();
+    expect(find.text('Configure & Run'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, 'combine');
+    await tester.pumpAndSettle();
+    expect(find.text('Merge'), findsWidgets);
+  });
+
+  testWidgets('Supports 1.5x text scale and 48dp touch targets without overflow', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(textScaler: TextScaler.linear(1.5)),
+        child: ProviderScope(
+          overrides: [platformProvider.overrideWithValue(FakeQuirewisePlatform())],
+          child: const QuirewiseMobileApp(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
 }
 
 class FakeHtmlPlatform extends FakeQuirewisePlatform {

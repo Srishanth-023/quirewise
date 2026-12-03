@@ -1,5 +1,12 @@
 /** What a key press asks the app to do. */
-export type ShortcutAction = 'palette' | 'open-files' | 'run' | 'confirm-cancel' | 'shortcuts';
+export type ShortcutAction =
+  | 'palette'
+  | 'open-files'
+  | 'find-in-doc'
+  | 'save-outputs'
+  | 'run'
+  | 'confirm-cancel'
+  | 'shortcuts';
 
 /** The facts needed to decide what a key means right now. */
 export interface ShortcutContext {
@@ -27,7 +34,10 @@ export function interpretKey(event: KeyLike, context: ShortcutContext): Shortcut
   const key = event.key.toLowerCase();
   if (mod && !event.altKey && key === 'k') return 'palette';
   if (mod && !event.altKey && key === 'o') return 'open-files';
+  if (mod && !event.altKey && key === 'f') return 'find-in-doc';
+  if (mod && !event.altKey && key === 's') return 'save-outputs';
   if (event.key === 'F1') return 'shortcuts';
+  if (event.key === '?' && !mod && !event.altKey && !context.focusIsInteractive) return 'shortcuts';
   if (event.key === 'Escape' && !context.dialogOpen && context.jobRunning) return 'confirm-cancel';
   if (
     event.key === 'Enter' &&

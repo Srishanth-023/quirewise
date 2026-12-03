@@ -1,77 +1,122 @@
 import 'package:flutter/material.dart';
 
-/// Design tokens and Material 3 theme implementing Quirewise's "Ink & Paper" editorial visual language.
+/// Material 3 window width breakpoints aligned with Android adaptive guidelines.
+enum WindowSizeClass {
+  compact,
+  medium,
+  expanded;
+
+  static WindowSizeClass fromWidth(double width) {
+    if (width >= 840) return WindowSizeClass.expanded;
+    if (width >= 600) return WindowSizeClass.medium;
+    return WindowSizeClass.compact;
+  }
+}
+
+/// Restrained Ink & Paper Next spacing scale shared semantically with Desktop.
+abstract final class InkPaperSpacing {
+  static const double xxs = 2;
+  static const double xs = 4;
+  static const double sm = 8;
+  static const double md = 12;
+  static const double lg = 16;
+  static const double xl = 24;
+  static const double xxl = 32;
+  static const double minTouchTarget = 48;
+}
+
+/// Design tokens and Material 3 theme implementing Quirewise's "Ink & Paper Next" visual language.
 class InkPaperColors extends ThemeExtension<InkPaperColors> {
   const InkPaperColors({
     required this.bg,
     required this.surface,
+    required this.surfaceRaised,
     required this.surface2,
     required this.border,
     required this.controlBorder,
     required this.text,
+    required this.textSecondary,
     required this.textMuted,
     required this.accent,
+    required this.accentHover,
     required this.accentSurface,
     required this.onAccent,
     required this.selection,
     required this.success,
     required this.warning,
     required this.danger,
+    required this.info,
+    required this.localState,
     required this.paper,
     required this.ink,
   });
 
   final Color bg;
   final Color surface;
+  final Color surfaceRaised;
   final Color surface2;
   final Color border;
   final Color controlBorder;
   final Color text;
+  final Color textSecondary;
   final Color textMuted;
   final Color accent;
+  final Color accentHover;
   final Color accentSurface;
   final Color onAccent;
   final Color selection;
   final Color success;
   final Color warning;
   final Color danger;
+  final Color info;
+  final Color localState;
   final Color paper;
   final Color ink;
 
   static const light = InkPaperColors(
-    bg: Color(0xFFF7F8FA),
-    surface: Color(0xFFFEFEFE),
-    surface2: Color(0xFFEFF1F4),
+    bg: Color(0xFFF6F7F9),
+    surface: Color(0xFFFFFFFF),
+    surfaceRaised: Color(0xFFFFFFFF),
+    surface2: Color(0xFFECEEF2),
     border: Color(0xFFDFE2E8),
     controlBorder: Color(0xFF818795),
-    text: Color(0xFF20232C),
+    text: Color(0xFF1B1F27),
+    textSecondary: Color(0xFF3F4652),
     textMuted: Color(0xFF555D6B),
     accent: Color(0xFFB71F37),
+    accentHover: Color(0xFF97182C),
     accentSurface: Color(0xFFFFF6F7),
     onAccent: Color(0xFFFEFEFE),
     selection: Color(0xFFFAE7EA),
-    success: Color(0xFF2E6B3F),
-    warning: Color(0xFF8A5A00),
-    danger: Color(0xFFA82135),
+    success: Color(0xFF246A3B),
+    warning: Color(0xFF8A5700),
+    danger: Color(0xFFB42318),
+    info: Color(0xFF1D4ED8),
+    localState: Color(0xFF246A3B),
     paper: Color(0xFFFDFDFC),
     ink: Color(0xFF111827),
   );
 
   static const dark = InkPaperColors(
-    bg: Color(0xFF16191C),
-    surface: Color(0xFF1D2125),
+    bg: Color(0xFF14171A),
+    surface: Color(0xFF1C2024),
+    surfaceRaised: Color(0xFF23282D),
     surface2: Color(0xFF252A2F),
-    border: Color(0xFF363C43),
+    border: Color(0xFF323840),
     controlBorder: Color(0xFF6F7882),
-    text: Color(0xFFE6E3DD),
+    text: Color(0xFFE8E5DF),
+    textSecondary: Color(0xFFC4C8CE),
     textMuted: Color(0xFFA3A7AD),
     accent: Color(0xFFFF8999),
+    accentHover: Color(0xFFFFA5B1),
     accentSurface: Color(0xFF2A1C22),
     onAccent: Color(0xFF271116),
-    selection: Color(0xFF3D242C),
-    success: Color(0xFF7BBF8E),
-    warning: Color(0xFFE0B160),
-    danger: Color(0xFFE58A80),
+    selection: Color(0xFF3D232B),
+    success: Color(0xFF74C18A),
+    warning: Color(0xFFE2B35B),
+    danger: Color(0xFFF08A80),
+    info: Color(0xFF7CB3FF),
+    localState: Color(0xFF74C18A),
     paper: Color(0xFFFDFDFC),
     ink: Color(0xFF111827),
   );
@@ -80,36 +125,46 @@ class InkPaperColors extends ThemeExtension<InkPaperColors> {
   InkPaperColors copyWith({
     Color? bg,
     Color? surface,
+    Color? surfaceRaised,
     Color? surface2,
     Color? border,
     Color? controlBorder,
     Color? text,
+    Color? textSecondary,
     Color? textMuted,
     Color? accent,
+    Color? accentHover,
     Color? accentSurface,
     Color? onAccent,
     Color? selection,
     Color? success,
     Color? warning,
     Color? danger,
+    Color? info,
+    Color? localState,
     Color? paper,
     Color? ink,
   }) {
     return InkPaperColors(
       bg: bg ?? this.bg,
       surface: surface ?? this.surface,
+      surfaceRaised: surfaceRaised ?? this.surfaceRaised,
       surface2: surface2 ?? this.surface2,
       border: border ?? this.border,
       controlBorder: controlBorder ?? this.controlBorder,
       text: text ?? this.text,
+      textSecondary: textSecondary ?? this.textSecondary,
       textMuted: textMuted ?? this.textMuted,
       accent: accent ?? this.accent,
+      accentHover: accentHover ?? this.accentHover,
       accentSurface: accentSurface ?? this.accentSurface,
       onAccent: onAccent ?? this.onAccent,
       selection: selection ?? this.selection,
       success: success ?? this.success,
       warning: warning ?? this.warning,
       danger: danger ?? this.danger,
+      info: info ?? this.info,
+      localState: localState ?? this.localState,
       paper: paper ?? this.paper,
       ink: ink ?? this.ink,
     );
@@ -121,18 +176,23 @@ class InkPaperColors extends ThemeExtension<InkPaperColors> {
     return InkPaperColors(
       bg: Color.lerp(bg, other.bg, t)!,
       surface: Color.lerp(surface, other.surface, t)!,
+      surfaceRaised: Color.lerp(surfaceRaised, other.surfaceRaised, t)!,
       surface2: Color.lerp(surface2, other.surface2, t)!,
       border: Color.lerp(border, other.border, t)!,
       controlBorder: Color.lerp(controlBorder, other.controlBorder, t)!,
       text: Color.lerp(text, other.text, t)!,
+      textSecondary: Color.lerp(textSecondary, other.textSecondary, t)!,
       textMuted: Color.lerp(textMuted, other.textMuted, t)!,
       accent: Color.lerp(accent, other.accent, t)!,
+      accentHover: Color.lerp(accentHover, other.accentHover, t)!,
       accentSurface: Color.lerp(accentSurface, other.accentSurface, t)!,
       onAccent: Color.lerp(onAccent, other.onAccent, t)!,
       selection: Color.lerp(selection, other.selection, t)!,
       success: Color.lerp(success, other.success, t)!,
       warning: Color.lerp(warning, other.warning, t)!,
       danger: Color.lerp(danger, other.danger, t)!,
+      info: Color.lerp(info, other.info, t)!,
+      localState: Color.lerp(localState, other.localState, t)!,
       paper: Color.lerp(paper, other.paper, t)!,
       ink: Color.lerp(ink, other.ink, t)!,
     );
