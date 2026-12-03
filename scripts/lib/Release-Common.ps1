@@ -98,7 +98,9 @@ function Write-JsonAtomic {
     $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
     [IO.File]::WriteAllText($tmp, $json + [Environment]::NewLine, $utf8NoBom)
     if (Test-Path -LiteralPath $Path -PathType Leaf) {
-        [IO.File]::Replace($tmp, $Path, $null)
+        $bak = Join-Path $dir (".bak-" + [guid]::NewGuid().ToString('N') + ".json")
+        [IO.File]::Replace($tmp, $Path, $bak)
+        Remove-Item -LiteralPath $bak -Force -ErrorAction SilentlyContinue
     } else {
         [IO.File]::Move($tmp, $Path)
     }

@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Automated verification suite for Release-Common.ps1, build-desktop.ps1, and build-mobile.ps1.
 #>
@@ -178,6 +178,13 @@ try {
     $noteText = [IO.File]::ReadAllText($noteFile)
     Assert-True ((Test-Path -LiteralPath $noteFile) -and $noteText -match '# Quirewise Mobile v1\.3\.0' -and $noteText -match 'quirewise-1\.3\.0-arm64-v8a\.apk' -and $noteText -match 'Previous Release') 'Write-ReleaseNotesMarkdown writes RELEASE_NOTE.md with version, artifacts, and previous release'
     Remove-Item -LiteralPath $notesStage.StageDir -Recurse -Force -ErrorAction SilentlyContinue
+
+    # 15. Write-JsonAtomic overwrite works in Windows PowerShell 5.1 (no $null Replace path error)
+    $atomicPath = Join-Path $sandbox 'atomic-latest.json'
+    Write-JsonAtomic -Path $atomicPath -Data ([ordered]@{ version = '0.1.0' })
+    Write-JsonAtomic -Path $atomicPath -Data ([ordered]@{ version = '1.0.0' })
+    $atomicRead = (Get-Content -Raw -LiteralPath $atomicPath | ConvertFrom-Json).version
+    Assert-True ($atomicRead -eq '1.0.0') 'Write-JsonAtomic overwrites existing JSON atomically'
 
     Write-Host ''
     Write-Host "ALL $passed RELEASE MANAGEMENT TESTS PASSED." -ForegroundColor Green
