@@ -70,6 +70,9 @@ jobs:
       - name: Rust tests
         run: cargo test --workspace --locked --target ${{ matrix.target }}
 
+      - name: Cross-platform contract and PDF integrity tests
+        run: cargo test --locked -p quirewise-worker --test contract_parity --target ${{ matrix.target }}
+
       - name: Generated IPC types are current
         shell: pwsh
         run: |

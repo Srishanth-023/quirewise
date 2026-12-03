@@ -166,6 +166,23 @@ mod tests {
     fn covers_every_tool_without_gaps() {
         let all = describe_all_tools();
         assert_eq!(all.len(), ToolId::ALL.len());
+        assert_eq!(all.len(), 68);
+        let available = all
+            .iter()
+            .filter(|t| t.status == AndroidAvailabilityKind::Available)
+            .count();
+        let on_demand = all
+            .iter()
+            .filter(|t| t.status == AndroidAvailabilityKind::OnDemand)
+            .count();
+        let desktop_only = all
+            .iter()
+            .filter(|t| t.status == AndroidAvailabilityKind::DesktopOnly)
+            .count();
+        assert_eq!(available, 57);
+        assert_eq!(on_demand, 4);
+        assert_eq!(desktop_only, 7);
+        assert_eq!(available + on_demand + desktop_only, 68);
         assert_eq!(
             all.iter()
                 .find(|t| t.id == ToolId::Linearize)

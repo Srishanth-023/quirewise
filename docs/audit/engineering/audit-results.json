@@ -1,0 +1,62 @@
+﻿[
+    {
+        "name":  "Architecture Boundaries (check-deps)",
+        "status":  "PASS",
+        "duration_sec":  0.18,
+        "error":  null
+    },
+    {
+        "name":  "Rust Formatting (cargo fmt)",
+        "status":  "PASS",
+        "duration_sec":  1.45,
+        "error":  null
+    },
+    {
+        "name":  "Rust Clippy (--workspace --all-targets)",
+        "status":  "PASS",
+        "duration_sec":  1.01,
+        "error":  null
+    },
+    {
+        "name":  "Rust Workspace Tests",
+        "status":  "PASS",
+        "duration_sec":  274.74,
+        "error":  null
+    },
+    {
+        "name":  "Cross-Platform Contract \u0026 PDF Integrity Tests",
+        "status":  "PASS",
+        "duration_sec":  21.06,
+        "error":  null
+    },
+    {
+        "name":  "Desktop Typecheck \u0026 Visual Lint",
+        "status":  "PASS",
+        "duration_sec":  29.02,
+        "error":  null
+    },
+    {
+        "name":  "Desktop UI Vitest Suite",
+        "status":  "PASS",
+        "duration_sec":  84.79,
+        "error":  null
+    },
+    {
+        "name":  "Desktop Vite Production Build",
+        "status":  "PASS",
+        "duration_sec":  3.46,
+        "error":  null
+    },
+    {
+        "name":  "Android Flutter Analyze \u0026 Tests",
+        "status":  "PASS",
+        "duration_sec":  99.15,
+        "error":  null
+    },
+    {
+        "name":  "Release Management Script Tests",
+        "status":  "PASS",
+        "duration_sec":  1.39,
+        "error":  null
+    }
+]

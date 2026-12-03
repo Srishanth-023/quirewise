@@ -102,7 +102,8 @@ impl Recipes {
             .into_iter()
             .find(|r| r.id == id)
             .ok_or_else(|| domain::DomainError::option("recipe", "that recipe no longer exists"))?;
-        serde_json::to_string_pretty(&RecipeFile::wrap(&recipe))
+        let stripped = recipe.stripped_for_export();
+        serde_json::to_string_pretty(&RecipeFile::wrap(&stripped))
             .map_err(|_| AppError::internal("exporting the recipe"))
     }
 

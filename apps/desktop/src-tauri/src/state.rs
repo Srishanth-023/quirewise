@@ -118,7 +118,10 @@ impl AppState {
             .unwrap_or_default(),
         );
         let recipes = Recipes::new(
-            Arc::new(JsonRecipeStore::new(paths.recipes_file)),
+            Arc::new(JsonRecipeStore::with_vault(
+                paths.recipes_file,
+                Arc::new(infrastructure::Dpapi),
+            )),
             Arc::new(SystemUnixClock),
         );
         let temp_dir = temp.path().to_path_buf();

@@ -1,47 +1,95 @@
 //! JSON-file store for saved recipes, and the folder scan used to run a recipe on a folder.
 
 use application::AppError;
+use application::ports::SecretVault;
 use application::recipe::RecipeStore;
 use domain::recipe::Recipe;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use crate::file_store::replace_own_file;
 
-/// Saved recipes in one JSON file in the roaming app data folder.
-#[derive(Debug, Clone)]
+const SEALED_HEADER: &[u8] = b"QW-SEALED-RECIPES-V1\n";
+
+/// Saved recipes in one JSON file in the roaming app data folder, optionally sealed via [`SecretVault`].
+#[derive(Clone)]
 pub struct JsonRecipeStore {
     path: PathBuf,
+    vault: Option<Arc<dyn SecretVault>>,
+}
+
+impl std::fmt::Debug for JsonRecipeStore {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("JsonRecipeStore")
+            .field("path", &self.path)
+            .field("sealed", &self.vault.is_some())
+            .finish()
+    }
 }
 
 impl JsonRecipeStore {
-    /// Creates a store for the file at `path`.
+    /// Creates an unsealed store for the file at `path`.
     pub fn new(path: PathBuf) -> Self {
-        Self { path }
+        Self { path, vault: None }
+    }
+
+    /// Creates a store that seals saved recipes on disk using `vault` (e.g. Windows DPAPI).
+    pub fn with_vault(path: PathBuf, vault: Arc<dyn SecretVault>) -> Self {
+        Self {
+            path,
+            vault: Some(vault),
+        }
     }
 }
 
 impl RecipeStore for JsonRecipeStore {
     fn load(&self) -> Result<Vec<Recipe>, AppError> {
         match fs::read(&self.path) {
-            Ok(bytes) => match serde_json::from_slice(&bytes) {
-                Ok(list) => Ok(list),
-                // Keep the damaged file for the user instead of silently overwriting it later.
-                Err(_) => {
-                    let _ = fs::rename(&self.path, self.path.with_extension("damaged"));
-                    Ok(Vec::new())
+            Ok(bytes) => {
+                let plain = if let Some(sealed) = bytes.strip_prefix(SEALED_HEADER) {
+                    if let Some(vault) = &self.vault {
+                        match vault.unprotect(sealed) {
+                            Ok(unsealed) => unsealed,
+                            Err(_) => {
+                                let _ = fs::rename(&self.path, self.path.with_extension("damaged"));
+                                return Ok(Vec::new());
+                            }
+                        }
+                    } else {
+                        return Ok(Vec::new());
+                    }
+                } else {
+                    bytes
+                };
+                match serde_json::from_slice(&plain) {
+                    Ok(list) => Ok(list),
+                    // Keep the damaged file for the user instead of silently overwriting it later.
+                    Err(_) => {
+                        let _ = fs::rename(&self.path, self.path.with_extension("damaged"));
+                        Ok(Vec::new())
+                    }
                 }
-            },
+            }
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
             Err(e) => Err(AppError::from_io("read your recipes", &e)),
         }
     }
 
     fn save(&self, recipes: &[Recipe]) -> Result<(), AppError> {
-        let bytes = serde_json::to_vec_pretty(recipes)
+        let plain = serde_json::to_vec_pretty(recipes)
             .map_err(|_| AppError::internal("saving your recipes"))?;
-        replace_own_file(&self.path, &bytes)
+        let payload = if let Some(vault) = &self.vault {
+            let sealed = vault.protect(&plain)?;
+            let mut out = Vec::with_capacity(SEALED_HEADER.len() + sealed.len());
+            out.extend_from_slice(SEALED_HEADER);
+            out.extend_from_slice(&sealed);
+            out
+        } else {
+            plain
+        };
+        replace_own_file(&self.path, &payload)
     }
 }
 
@@ -226,5 +274,49 @@ mod tests {
             return;
         }
         assert!(folder_inputs(dir.path(), true, false).unwrap().is_empty());
+    }
+
+    struct XorVault;
+    impl SecretVault for XorVault {
+        fn protect(&self, plain: &[u8]) -> Result<Vec<u8>, AppError> {
+            Ok(plain.iter().map(|b| b ^ 0xA5).collect())
+        }
+        fn unprotect(&self, sealed: &[u8]) -> Result<Vec<u8>, AppError> {
+            Ok(sealed.iter().map(|b| b ^ 0xA5).collect())
+        }
+    }
+
+    #[test]
+    fn sealed_recipe_store_encrypts_on_disk_and_migrates_plaintext() {
+        use domain::ToolOptions;
+        use domain::recipe::RecipeStep;
+        use domain::secret::Secret;
+        use domain::tools::secure::ProtectOptions;
+
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("recipes.json");
+        let recipe = Recipe {
+            id: "r1".into(),
+            name: "Sealed".into(),
+            steps: vec![RecipeStep {
+                options: ToolOptions::Protect(ProtectOptions {
+                    user_password: Some(Secret::new("top-secret-pw")),
+                    ..ProtectOptions::default()
+                }),
+            }],
+        };
+
+        // Legacy plaintext file loads cleanly through vaulted store
+        let plain_store = JsonRecipeStore::new(path.clone());
+        plain_store.save(std::slice::from_ref(&recipe)).unwrap();
+        let vaulted = JsonRecipeStore::with_vault(path.clone(), Arc::new(XorVault));
+        assert_eq!(vaulted.load().unwrap().len(), 1);
+
+        // Saving via vaulted store seals the file so plaintext secret never appears on disk
+        vaulted.save(std::slice::from_ref(&recipe)).unwrap();
+        let disk_bytes = fs::read(&path).unwrap();
+        assert!(disk_bytes.starts_with(SEALED_HEADER));
+        assert!(!String::from_utf8_lossy(&disk_bytes).contains("top-secret-pw"));
+        assert_eq!(vaulted.load().unwrap(), vec![recipe]);
     }
 }

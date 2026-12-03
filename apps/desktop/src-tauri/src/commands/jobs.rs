@@ -44,7 +44,7 @@ pub fn run_batch(state: State<'_, AppState>, request: RunBatchRequest) -> Result
             page_count: None,
         })
         .collect();
-    Ok(state.jobs.start(BatchRequest {
+    state.jobs.try_start(BatchRequest {
         tool: request.tool,
         mode: tool.input_mode(),
         options: request.options,
@@ -54,7 +54,7 @@ pub fn run_batch(state: State<'_, AppState>, request: RunBatchRequest) -> Result
         without_files,
         recipe: None,
         delivery,
-    }))
+    })
 }
 
 /// Asks a running job to stop. Files already finished keep their results.

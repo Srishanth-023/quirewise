@@ -33,8 +33,100 @@ struct JobEntry {
 
 type Jobs = Arc<Mutex<HashMap<u64, JobEntry>>>;
 
+const MAX_RETAINED_JOBS: usize = 128;
+/// Maximum concurrent active batch jobs admitted before backpressure rejects new submissions.
+pub const MAX_ACTIVE_JOBS: usize = 8;
+
+/// Summary of orphaned staged job directories reconciled on startup.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RecoveryReport {
+    /// Number of orphaned `job-*` folders inspected.
+    pub inspected_dirs: usize,
+    /// Number of valid completed PDF artifacts moved to `recovered/`.
+    pub recovered_pdfs: usize,
+    /// Number of incomplete/non-PDF temporary files removed.
+    pub cleaned_partials: usize,
+}
+
+/// Reconciles orphaned `job-*` staging folders left behind by an interrupted process:
+/// valid `%PDF-` outputs are preserved in `<stage_root>/recovered/`, while incomplete or
+/// zero-byte artifacts and empty job directories are cleaned up.
+pub fn reconcile_staged_jobs(stage_root: &Path) -> RecoveryReport {
+    let mut report = RecoveryReport::default();
+    let Ok(entries) = std::fs::read_dir(stage_root) else {
+        return report;
+    };
+    let recovered_dir = stage_root.join("recovered");
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let name = entry.file_name();
+        let Some(name_str) = name.to_str() else {
+            continue;
+        };
+        if !path.is_dir() || !name_str.starts_with("job-") {
+            continue;
+        }
+        report.inspected_dirs += 1;
+        if let Ok(files) = std::fs::read_dir(&path) {
+            for file in files.flatten() {
+                let fpath = file.path();
+                if !fpath.is_file() {
+                    continue;
+                }
+                let is_valid_pdf = std::fs::File::open(&fpath)
+                    .ok()
+                    .and_then(|mut f| {
+                        use std::io::Read;
+                        let mut hdr = [0u8; 5];
+                        f.read_exact(&mut hdr).ok().map(|_| &hdr == b"%PDF-")
+                    })
+                    .unwrap_or(false);
+                if is_valid_pdf
+                    && fpath
+                        .extension()
+                        .and_then(|e| e.to_str())
+                        .is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
+                    && std::fs::create_dir_all(&recovered_dir).is_ok()
+                    && let Some(fname) = fpath.file_name()
+                {
+                    let dest =
+                        recovered_dir.join(format!("{name_str}-{}", fname.to_string_lossy()));
+                    if !dest.exists() && std::fs::rename(&fpath, &dest).is_ok() {
+                        report.recovered_pdfs += 1;
+                        continue;
+                    }
+                }
+                if std::fs::remove_file(&fpath).is_ok() {
+                    report.cleaned_partials += 1;
+                }
+            }
+        }
+        let _ = std::fs::remove_dir(&path);
+    }
+    report
+}
+
 fn lock(jobs: &Jobs) -> std::sync::MutexGuard<'_, HashMap<u64, JobEntry>> {
     jobs.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn evict_finished_jobs(jobs: &mut HashMap<u64, JobEntry>, max_retained: usize) {
+    if jobs.len() <= max_retained {
+        return;
+    }
+    let mut finished_ids: Vec<u64> = jobs
+        .iter()
+        .filter_map(|(&id, entry)| (!entry.running).then_some(id))
+        .collect();
+    finished_ids.sort_unstable();
+    let mut excess = jobs.len().saturating_sub(max_retained);
+    for id in finished_ids {
+        if excess == 0 {
+            break;
+        }
+        jobs.remove(&id);
+        excess -= 1;
+    }
 }
 
 struct Observer {
@@ -86,7 +178,8 @@ impl JobManager {
         Self::with_dirs(runner, slots, sink, stage_root, downloads_dir)
     }
 
-    /// Creates a manager with explicit staging and Downloads folders.
+    /// Creates a manager with explicit staging and Downloads folders, reconciling any orphaned
+    /// staged outputs left behind by an interrupted session.
     pub fn with_dirs(
         runner: Arc<dyn UnitRunner>,
         slots: usize,
@@ -94,6 +187,7 @@ impl JobManager {
         stage_root: PathBuf,
         downloads_dir: PathBuf,
     ) -> Self {
+        let _ = reconcile_staged_jobs(&stage_root);
         Self {
             runner,
             slots,
@@ -106,6 +200,49 @@ impl JobManager {
         }
     }
 
+    /// Number of currently running batch jobs.
+    pub fn active_count(&self) -> usize {
+        lock(&self.jobs).values().filter(|e| e.running).count()
+    }
+
+    /// Starts a batch in the background with active-job backpressure (`MAX_ACTIVE_JOBS`).
+    pub fn try_start(&self, mut request: BatchRequest) -> Result<u64, AppError> {
+        {
+            let guard = lock(&self.jobs);
+            let active = guard.values().filter(|e| e.running).count();
+            if active >= MAX_ACTIVE_JOBS {
+                return Err(AppError::new(
+                    ErrorCode::JobCancelled,
+                    format!(
+                        "Too many active jobs ({active}/{MAX_ACTIVE_JOBS}). Wait for a running job to finish or cancel one before starting another."
+                    ),
+                ));
+            }
+        }
+        let job = self.next_id.fetch_add(1, Ordering::SeqCst);
+        if request.delivery != DeliveryMode::Direct && request.output_dir.is_none() {
+            request.output_dir = Some(self.stage_root.join(format!("job-{job}")));
+        }
+        let cancel = CancellationToken::new();
+        {
+            let mut guard = lock(&self.jobs);
+            guard.insert(
+                job,
+                JobEntry {
+                    request: request.clone(),
+                    cancel: cancel.clone(),
+                    report: None,
+                    running: true,
+                    outputs: HashSet::new(),
+                    downloaded: HashMap::new(),
+                },
+            );
+            evict_finished_jobs(&mut guard, MAX_RETAINED_JOBS);
+        }
+        self.spawn(job, request, cancel, None);
+        Ok(job)
+    }
+
     /// Starts a batch in the background and returns its job id.
     pub fn start(&self, mut request: BatchRequest) -> u64 {
         let job = self.next_id.fetch_add(1, Ordering::SeqCst);
@@ -113,17 +250,21 @@ impl JobManager {
             request.output_dir = Some(self.stage_root.join(format!("job-{job}")));
         }
         let cancel = CancellationToken::new();
-        lock(&self.jobs).insert(
-            job,
-            JobEntry {
-                request: request.clone(),
-                cancel: cancel.clone(),
-                report: None,
-                running: true,
-                outputs: HashSet::new(),
-                downloaded: HashMap::new(),
-            },
-        );
+        {
+            let mut guard = lock(&self.jobs);
+            guard.insert(
+                job,
+                JobEntry {
+                    request: request.clone(),
+                    cancel: cancel.clone(),
+                    report: None,
+                    running: true,
+                    outputs: HashSet::new(),
+                    downloaded: HashMap::new(),
+                },
+            );
+            evict_finished_jobs(&mut guard, MAX_RETAINED_JOBS);
+        }
         self.spawn(job, request, cancel, None);
         job
     }
@@ -534,5 +675,73 @@ mod tests {
                 .all(|p| p.parent() == Some(downloads.path()) && p.is_file())
         );
         assert_ne!(out_paths[0], out_paths[1]);
+    }
+
+    #[test]
+    fn evict_finished_jobs_keeps_running_and_newest_finished() {
+        let mut map = HashMap::new();
+        for id in 1..=5_u64 {
+            map.insert(
+                id,
+                JobEntry {
+                    request: request(&["a.pdf"]),
+                    cancel: CancellationToken::new(),
+                    report: None,
+                    running: id == 1, // job 1 is still running; 2..=5 are finished
+                    outputs: HashSet::new(),
+                    downloaded: HashMap::new(),
+                },
+            );
+        }
+        evict_finished_jobs(&mut map, 3);
+        assert_eq!(map.len(), 3);
+        assert!(map.contains_key(&1), "running job must never be evicted");
+        assert!(!map.contains_key(&2), "oldest finished job evicted");
+        assert!(!map.contains_key(&3), "second oldest finished job evicted");
+        assert!(map.contains_key(&4));
+        assert!(map.contains_key(&5));
+    }
+
+    #[test]
+    fn reconcile_staged_jobs_recovers_valid_pdfs_and_cleans_partials() {
+        let dir = tempfile::tempdir().unwrap();
+        let j1 = dir.path().join("job-10");
+        let j2 = dir.path().join("job-11");
+        std::fs::create_dir_all(&j1).unwrap();
+        std::fs::create_dir_all(&j2).unwrap();
+        std::fs::write(j1.join("good.pdf"), b"%PDF-1.7\n%%EOF\n").unwrap();
+        std::fs::write(j1.join("partial.tmp"), b"incomplete").unwrap();
+        std::fs::write(j2.join("empty.pdf"), b"").unwrap();
+
+        let report = reconcile_staged_jobs(dir.path());
+        assert_eq!(report.inspected_dirs, 2);
+        assert_eq!(report.recovered_pdfs, 1);
+        assert_eq!(report.cleaned_partials, 2);
+        assert!(dir.path().join("recovered/job-10-good.pdf").is_file());
+        assert!(!j1.exists());
+        assert!(!j2.exists());
+    }
+
+    #[test]
+    fn try_start_enforces_active_job_backpressure() {
+        let (m, _rx) = manager();
+        {
+            let mut guard = lock(&m.jobs);
+            for id in 1..=(MAX_ACTIVE_JOBS as u64) {
+                guard.insert(
+                    id,
+                    JobEntry {
+                        request: request(&["a.pdf"]),
+                        cancel: CancellationToken::new(),
+                        report: None,
+                        running: true,
+                        outputs: HashSet::new(),
+                        downloaded: HashMap::new(),
+                    },
+                );
+            }
+        }
+        assert_eq!(m.active_count(), MAX_ACTIVE_JOBS);
+        assert!(m.try_start(request(&["b.pdf"])).is_err());
     }
 }

@@ -31,15 +31,14 @@ class _ToolExecutionScreenState extends ConsumerState<ToolExecutionScreen> {
     super.initState();
     if (widget.toolId == 'remove-pages') {
       _pagesController.text = '1';
-    } else if (widget.toolId == 'split') {
+    } else if (widget.toolId == 'split-ranges') {
       _pagesController.text = '1-2,3-';
+      _options['merge_into_one'] = false;
     } else if (widget.toolId == 'rotate') {
       _options['angle'] = '90';
       _options['pages'] = 'all';
     } else if (widget.toolId == 'extract-pages') {
       _options['one_file'] = true;
-    } else if (widget.toolId == 'split') {
-      _options['merge_into_one'] = false;
     }
     Future.microtask(_refreshPreview);
   }
@@ -104,7 +103,7 @@ class _ToolExecutionScreenState extends ConsumerState<ToolExecutionScreen> {
       map['pages'] = _pagesController.text.trim().isEmpty
           ? 'all'
           : _pagesController.text.trim();
-    } else if (widget.toolId == 'split') {
+    } else if (widget.toolId == 'split-ranges') {
       map['ranges'] = _pagesController.text.trim().isEmpty
           ? 'all'
           : _pagesController.text.trim();
@@ -551,7 +550,7 @@ class _ToolExecutionScreenState extends ConsumerState<ToolExecutionScreen> {
       ];
     }
 
-    if (id == 'split') {
+    if (id == 'split-ranges') {
       final mergeOne = _options['merge_into_one'] as bool? ?? false;
       return [
         TextField(

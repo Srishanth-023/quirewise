@@ -130,6 +130,30 @@ impl Recipe {
             .first()
             .is_some_and(|s| ChainRole::of(s.tool()) == ChainRole::Source)
     }
+
+    /// Clears passwords and signing credentials from every step so exported or shared recipes
+    /// never leak secrets.
+    pub fn strip_secrets(&mut self) {
+        for step in &mut self.steps {
+            match &mut step.options {
+                ToolOptions::Protect(opts) => {
+                    opts.user_password = None;
+                    opts.owner_password = None;
+                }
+                ToolOptions::DigitalSign(opts) => {
+                    opts.pfx_password = None;
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// Returns a copy with all step passwords and signing credentials removed.
+    pub fn stripped_for_export(&self) -> Self {
+        let mut copy = self.clone();
+        copy.strip_secrets();
+        copy
+    }
 }
 
 /// The layout of an exported recipe file.
@@ -262,5 +286,37 @@ mod tests {
         let mut newer = RecipeFile::wrap(&recipe(&[ToolId::Rotate]));
         newer.version = FILE_VERSION + 1;
         assert!(newer.check().is_err());
+    }
+
+    #[test]
+    fn strip_secrets_removes_passwords_and_signing_credentials() {
+        use crate::secret::Secret;
+        use crate::tools::secure::ProtectOptions;
+        use crate::tools::signing::DigitalSignOptions;
+
+        let r = Recipe {
+            id: "r1".into(),
+            name: "Secure".into(),
+            steps: vec![
+                RecipeStep {
+                    options: ToolOptions::Protect(ProtectOptions {
+                        user_password: Some(Secret::new("user-secret")),
+                        owner_password: Some(Secret::new("owner-secret")),
+                        ..ProtectOptions::default()
+                    }),
+                },
+                RecipeStep {
+                    options: ToolOptions::DigitalSign(DigitalSignOptions {
+                        pfx_password: Some(Secret::new("pfx-secret")),
+                        ..DigitalSignOptions::default()
+                    }),
+                },
+            ],
+        };
+        let stripped = r.stripped_for_export();
+        let json = serde_json::to_string(&stripped).unwrap();
+        assert!(!json.contains("user-secret"));
+        assert!(!json.contains("owner-secret"));
+        assert!(!json.contains("pfx-secret"));
     }
 }

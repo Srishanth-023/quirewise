@@ -12,7 +12,7 @@ class HomeScreen extends ConsumerWidget {
 
   static const _quickToolIds = [
     'merge',
-    'split',
+    'split-ranges',
     'rotate',
     'compress',
     'protect',

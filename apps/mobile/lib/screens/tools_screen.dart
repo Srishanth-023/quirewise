@@ -20,7 +20,7 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen> {
 
   static const _synonyms = <String, List<String>>{
     'merge': ['combine', 'join', 'append'],
-    'split': ['separate', 'divide', 'burst'],
+    'split-ranges': ['separate', 'divide', 'burst', 'split'],
     'compress': ['shrink', 'reduce', 'smaller', 'optimize'],
     'rotate': ['turn', 'orientation', 'landscape'],
     'protect': ['encrypt', 'password', 'lock'],

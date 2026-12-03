@@ -305,7 +305,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
                   OutlinedButton.icon(
                     onPressed: () {
                       Navigator.of(ctx).pop();
-                      context.push('/tool/split');
+                      context.push('/tool/split-ranges');
                     },
                     icon: const Icon(Icons.call_split, size: 18),
                     label: const Text('Split'),
@@ -371,7 +371,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
               PopupMenuItem(value: 'canvas-redact', child: Text('Redaction Canvas')),
               PopupMenuItem(value: 'rotate', child: Text('Rotate Pages')),
               PopupMenuItem(value: 'compress', child: Text('Compress PDF')),
-              PopupMenuItem(value: 'split', child: Text('Split by Ranges')),
+              PopupMenuItem(value: 'split-ranges', child: Text('Split by Ranges')),
               PopupMenuItem(value: 'extract-pages', child: Text('Extract Pages')),
               PopupMenuItem(value: 'remove-pages', child: Text('Remove Pages')),
               PopupMenuItem(value: 'watermark', child: Text('Add Watermark')),

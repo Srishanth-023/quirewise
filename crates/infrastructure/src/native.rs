@@ -63,7 +63,11 @@ impl NativePaths {
         if let Some(dir) = env(NATIVE_DIR_VAR).filter(|d| !d.is_empty()) {
             roots.push(PathBuf::from(dir));
         }
-        roots.extend(exe_dir.ancestors().take(7).map(Path::to_path_buf));
+        if cfg!(debug_assertions) {
+            roots.extend(exe_dir.ancestors().take(7).map(Path::to_path_buf));
+        } else {
+            roots.push(exe_dir.to_path_buf());
+        }
 
         let pdfium_dir = roots.iter().find_map(|r| find_pdfium(r, arch));
         let qpdf_exe = roots.iter().find_map(|r| find_qpdf(r, arch));
@@ -109,6 +113,7 @@ mod tests {
         assert_eq!(p.qpdf_exe, root.path().join("native/qpdf/qpdf.exe"));
     }
 
+    #[cfg(debug_assertions)]
     #[test]
     fn finds_the_vendor_layout_from_a_nested_build_folder() {
         let root = tempdir().unwrap();
