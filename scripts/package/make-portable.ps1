@@ -18,9 +18,16 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $stage = Join-Path $root 'apps/desktop/src-tauri/staging'
-$app = Join-Path $root "target/$Target/release/quirewise-desktop.exe"
+$appDesktop = Join-Path $root "target/$Target/release/quirewise-desktop.exe"
+$appMain = Join-Path $root "target/$Target/release/quirewise.exe"
+$app = if (Test-Path -LiteralPath $appDesktop) {
+    $appDesktop
+} elseif (Test-Path -LiteralPath $appMain) {
+    $appMain
+} else {
+    throw "App not found: expected $appDesktop or $appMain. Build it first."
+}
 $worker = Join-Path $stage "quirewise-worker-$Target.exe"
-if (-not (Test-Path $app)) { throw "App not found: $app. Build it first." }
 if (-not (Test-Path $worker)) { throw 'Run scripts/package/stage-installer.ps1 first.' }
 
 $tauriConfPath = Join-Path $root 'apps/desktop/src-tauri/tauri.conf.json'

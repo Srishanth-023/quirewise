@@ -305,7 +305,10 @@ try {
                 # Debug portable packaging mirror
                 $pFolder = Join-Path $archOutDir "Quirewise-$selectedVersion-portable-$a"
                 $null = New-Item -ItemType Directory -Force -Path $pFolder
-                Copy-Item -LiteralPath (Join-Path $root "target/$triple/debug/quirewise-desktop.exe") -Destination (Join-Path $pFolder 'quirewise.exe')
+                $dbgDesktop = Join-Path $root "target/$triple/debug/quirewise-desktop.exe"
+                $dbgMain = Join-Path $root "target/$triple/debug/quirewise.exe"
+                $dbgApp = if (Test-Path -LiteralPath $dbgDesktop) { $dbgDesktop } else { $dbgMain }
+                Copy-Item -LiteralPath $dbgApp -Destination (Join-Path $pFolder 'quirewise.exe')
                 Copy-Item -LiteralPath (Join-Path $root "target/$triple/debug/quirewise-worker.exe") -Destination (Join-Path $pFolder 'quirewise-worker.exe')
                 Copy-Item -LiteralPath (Join-Path $desktopDir 'src-tauri/staging/native') -Destination (Join-Path $pFolder 'native') -Recurse
                 Compress-Archive -Path $pFolder -DestinationPath (Join-Path $archOutDir $zipName) -Force

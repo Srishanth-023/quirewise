@@ -233,28 +233,20 @@ try {
             Copy-Item -LiteralPath $src -Destination $dst -Force
             $collectedArtifacts += $dst
         }
-        if ($Format -eq 'Arm64Apk') {
+        if ($Format -in @('All', 'Arm64Apk', 'SplitApks')) {
             Invoke-CheckedCommand -FilePath 'flutter' -Arguments @('build', 'apk', $modeFlag, '--target-platform', 'android-arm64') -WorkingDirectory $mobileDir -LogPath $logPath -FailureMessage 'ARM64 APK build failed'
             $src = Join-Path $apkOutBase "app-$outSlug.apk"
             $dst = Join-Path $apkStageDir "Quirewise-Mobile-$selectedVersion-android-arm64.apk"
             Copy-Item -LiteralPath $src -Destination $dst -Force
             $collectedArtifacts += $dst
         }
-        if ($Format -in @('All', 'SplitApks')) {
-            Invoke-CheckedCommand -FilePath 'flutter' -Arguments @('build', 'apk', $modeFlag, '--split-per-abi') -WorkingDirectory $mobileDir -LogPath $logPath -FailureMessage 'Split-ABI APK build failed'
-            $armSrc = Join-Path $apkOutBase "app-arm64-v8a-$outSlug.apk"
-            if (Test-Path -LiteralPath $armSrc -PathType Leaf) {
-                $armDst = Join-Path $apkStageDir "Quirewise-Mobile-$selectedVersion-android-arm64.apk"
-                Copy-Item -LiteralPath $armSrc -Destination $armDst -Force
-                $collectedArtifacts += $armDst
-            }
-            if ($Format -eq 'SplitApks') {
-                $x64Src = Join-Path $apkOutBase "app-x86_64-$outSlug.apk"
-                if (Test-Path -LiteralPath $x64Src -PathType Leaf) {
-                    $x64Dst = Join-Path $apkStageDir "Quirewise-Mobile-$selectedVersion-android-x86_64.apk"
-                    Copy-Item -LiteralPath $x64Src -Destination $x64Dst -Force
-                    $collectedArtifacts += $x64Dst
-                }
+        if ($Format -eq 'SplitApks') {
+            Invoke-CheckedCommand -FilePath 'flutter' -Arguments @('build', 'apk', $modeFlag, '--target-platform', 'android-x64') -WorkingDirectory $mobileDir -LogPath $logPath -FailureMessage 'x86_64 APK build failed'
+            $x64Src = Join-Path $apkOutBase "app-$outSlug.apk"
+            if (Test-Path -LiteralPath $x64Src -PathType Leaf) {
+                $x64Dst = Join-Path $apkStageDir "Quirewise-Mobile-$selectedVersion-android-x86_64.apk"
+                Copy-Item -LiteralPath $x64Src -Destination $x64Dst -Force
+                $collectedArtifacts += $x64Dst
             }
         }
         Write-StageProgress -Step 6 -Total $totalSteps -Label 'Building Android APK' -State DONE -LogPath $logPath

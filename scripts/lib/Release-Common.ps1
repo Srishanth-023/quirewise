@@ -486,8 +486,11 @@ function Invoke-CheckedCommand {
     $prevEap = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     $code = 0
+    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
     try {
-        & $FilePath @Arguments 2>&1 | Tee-Object -FilePath $LogPath -Append | Out-Null
+        & $FilePath @Arguments 2>&1 | ForEach-Object {
+            [IO.File]::AppendAllText($LogPath, ([string]$_) + [Environment]::NewLine, $utf8NoBom)
+        }
         $code = $LASTEXITCODE
     } finally {
         $ErrorActionPreference = $prevEap
@@ -507,24 +510,29 @@ function Invoke-CheckedScript {
         [string]$FailureMessage = 'Script failed'
     )
     Write-BuildLogLine -LogPath $LogPath -Message ("SCRIPT: $ScriptPath")
-    $psArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $ScriptPath)
+    $argParts = @()
     foreach ($k in $NamedArgs.Keys) {
         $v = $NamedArgs[$k]
         if ($v -is [bool]) {
-            if ($v) { $psArgs += "-$k" }
+            if ($v) { $argParts += "-$k" }
         } elseif ($v -is [array]) {
-            $psArgs += "-$k"
-            foreach ($item in $v) { $psArgs += [string]$item }
+            $quotedItems = @($v | ForEach-Object { "'" + (([string]$_) -replace "'", "''") + "'" })
+            $argParts += "-$k @($($quotedItems -join ', '))"
         } elseif ($null -ne $v -and -not [string]::IsNullOrWhiteSpace([string]$v)) {
-            $psArgs += "-$k"
-            $psArgs += [string]$v
+            $q = ([string]$v) -replace "'", "''"
+            $argParts += "-$k '$q'"
         }
     }
+    $qScript = $ScriptPath -replace "'", "''"
+    $cmdText = "& '$qScript' $($argParts -join ' '); exit `$LASTEXITCODE"
     $prevEap = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     $code = 0
+    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
     try {
-        & powershell @psArgs 2>&1 | Tee-Object -FilePath $LogPath -Append | Out-Null
+        & powershell -NoProfile -ExecutionPolicy Bypass -Command $cmdText 2>&1 | ForEach-Object {
+            [IO.File]::AppendAllText($LogPath, ([string]$_) + [Environment]::NewLine, $utf8NoBom)
+        }
         $code = $LASTEXITCODE
     } finally {
         $ErrorActionPreference = $prevEap
