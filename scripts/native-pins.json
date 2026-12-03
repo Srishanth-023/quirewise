@@ -9,6 +9,14 @@
     "arm64": {
       "url": "https://github.com/bblanchon/pdfium-binaries/releases/download/chromium/8100/pdfium-win-arm64.tgz",
       "sha256": "cca9b28d406ae2a902b0b710a92ab699c4c2931564ab6efe44630014d492a9ca"
+    },
+    "android-arm64": {
+      "url": "https://github.com/bblanchon/pdfium-binaries/releases/download/chromium/8100/pdfium-android-arm64.tgz",
+      "sha256": "e9bab2929443d3d881166af9ec1d191c76ecdd37effb07a58743a7d7b507e149"
+    },
+    "android-x64": {
+      "url": "https://github.com/bblanchon/pdfium-binaries/releases/download/chromium/8100/pdfium-android-x64.tgz",
+      "sha256": "b5cd96bc81c3414a84ce1f3eb928d6fe6981b13fe555f21bfa931bc478f51876"
     }
   },
   "qpdf": {

@@ -1,0 +1,10 @@
+# Quirewise Android - Native Infrastructure (`crates/platform-android`)
+
+`crates/platform-android` implements Quirewise's `application::ports` traits specifically for Android, replacing Windows-specific `crates/infrastructure` without touching desktop builds:
+
+- **`AndroidPaths`**: Maps app directories passed cleanly from Android `Context.filesDir` and `Context.cacheDir` during `init_app(...)` (`settings.toml`, `logs/`, `components/`, `signatures/`, `recipes.json`, `recent.db`, `temp_root`).
+- **`AndroidFileStore`**: Implements `application::ports::FileStore` (`read_head`, `len`, `canonicalize`, `create_temp`, `verify_and_publish`, `remove_file`, `modified_unix`) using atomic staging within `temp_root`, symlink checks (`symlink_metadata().file_type().is_symlink()`), and safe `create_new(true)` non-overwriting file writes.
+- **`AndroidKeystoreVault`**: Implements `application::ports::SecretVault` delegating AES-256-GCM encryption/decryption to Kotlin `AndroidKeystore` via registered thread-safe callback (`Arc<dyn Fn(&[u8]) -> Result<Vec<u8>, AppError> + Send + Sync>`). Fallback/unit-test vault exists purely under `#[cfg(test)]` so production builds NEVER degrade silently to unencrypted storage.
+- **`AndroidSettingsStore` / `AndroidRecentStore` / `AndroidRecipeStore` / `AndroidSignatureStore`**: TOML/JSON + Drift/SQLite persistence adapters respecting atomic write-sync-rename and `remember_recent_files`.
+- **`AndroidComponentManager`**: Manages non-executable component assets (`tessdata-*`, `model-*`) with Ed25519 Minisign verification, SHA-256 verification, version traversal rejection (`is_safe_version`), `Mutex<()>` serialization, and explicit rejection of executable magic/extensions (`.so`, `.dex`, `.jar`, `.apk`, `.sh`, `.bat`, `.exe`).
+- **`AndroidHttpClient` (`ureq` with `rustls`)**: Implements `WebClient` and `Downloader` without `openssl-sys`, enforcing `max_redirects(0)`, rejecting `3xx`, and blocking loopback/RFC1918/CGNAT/link-local SSRF addresses just like hardened desktop `HttpWeb`.

@@ -181,8 +181,7 @@ ET
             });
             doc.trailer.set("Info", info);
         }
-        doc.save(dest)
-            .map_err(|e| AppError::from_io("write the document", &e))?;
+        crate::save_doc(&mut doc, dest).map_err(|e| AppError::from_io("write the document", &e))?;
         Ok(())
     }
 }

@@ -6,7 +6,6 @@ use domain::tools::convert::{ImagesToPdfOptions, Placement};
 use image::metadata::Orientation;
 use image::{ImageDecoder, ImageFormat, ImageReader};
 use lopdf::{Document, Object, ObjectId, Stream, dictionary};
-use std::fs;
 use std::io::Cursor;
 use std::path::Path;
 
@@ -34,7 +33,8 @@ fn jpeg_orientation(bytes: &[u8]) -> Orientation {
 ///
 /// `scratch` holds the temporary PNG of a HEIC picture.
 pub(crate) fn load_prepared(path: &Path, scratch: &Path) -> Result<Prepared, AppError> {
-    let mut bytes = fs::read(path).map_err(|e| AppError::from_io("read the image", &e))?;
+    let mut bytes =
+        application::vfs::read(path).map_err(|e| AppError::from_io("read the image", &e))?;
     let converted;
     if crate::heic::is_heic(&bytes) {
         converted = crate::heic::to_png(path, scratch)?;
@@ -186,10 +186,12 @@ pub(crate) fn write_pdf(
         let placement = layout.place(w, h)?;
         builder.add_page(prepared, &placement);
     }
+    let mut buf = Vec::new();
     builder
         .finish()
-        .save(dest)
+        .save_to(&mut buf)
         .map_err(|e| AppError::from_io("write the PDF", &e))?;
+    application::vfs::write(dest, &buf).map_err(|e| AppError::from_io("write the PDF", &e))?;
     Ok(())
 }
 

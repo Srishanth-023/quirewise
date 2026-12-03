@@ -12,9 +12,8 @@ use fax::{Color as FaxColor, VecWriter, encoder::Encoder as FaxEncoder};
 use flate2::Compression;
 use flate2::write::ZlibEncoder;
 use lopdf::Document;
-use std::fs::File;
-use std::io::{BufReader, BufWriter, Seek, SeekFrom, Write};
-use std::path::Path;
+use std::io::{Cursor, Read, Seek, SeekFrom, Write};
+use std::path::{Path, PathBuf};
 use tiff::ColorType;
 use tiff::decoder::ifd::Value;
 use tiff::decoder::{Decoder, DecodingResult, Limits};
@@ -202,7 +201,8 @@ fn group4(black: &[bool], width: u32) -> Result<Vec<u8>, AppError> {
 
 /// A TIFF file written one page at a time.
 pub(crate) struct TiffWriter {
-    out: BufWriter<File>,
+    dest: PathBuf,
+    out: Cursor<Vec<u8>>,
     spec: TiffSpec,
     position: u64,
     /// Where each IFD starts, to link them in order when the file is finished.
@@ -211,9 +211,9 @@ pub(crate) struct TiffWriter {
 
 impl TiffWriter {
     pub(crate) fn create(dest: &Path, spec: &TiffSpec) -> Result<Self, AppError> {
-        let file = File::create(dest).map_err(|e| io("write the TIFF file", &e))?;
         let mut writer = Self {
-            out: BufWriter::new(file),
+            dest: dest.to_path_buf(),
+            out: Cursor::new(Vec::new()),
             spec: *spec,
             position: 0,
             ifds: Vec::new(),
@@ -346,10 +346,6 @@ impl TiffWriter {
         self.out
             .flush()
             .map_err(|e| io("write the TIFF file", &e))?;
-        let mut file = self
-            .out
-            .into_inner()
-            .map_err(|e| io("write the TIFF file", e.error()))?;
         let offset = |value: u64| u32::try_from(value).map_err(|_| too_big());
         let mut patches: Vec<(u64, u32)> = Vec::new();
         if let Some((first, _)) = self.ifds.first() {
@@ -359,11 +355,13 @@ impl TiffWriter {
             patches.push((pair[0].1, offset(pair[1].0)?));
         }
         for (at, value) in patches {
-            file.seek(SeekFrom::Start(at))
-                .and_then(|_| file.write_all(&value.to_le_bytes()))
+            self.out
+                .seek(SeekFrom::Start(at))
+                .and_then(|_| self.out.write_all(&value.to_le_bytes()))
                 .map_err(|e| io("write the TIFF file", &e))?;
         }
-        file.sync_all().map_err(|e| io("write the TIFF file", &e))
+        application::vfs::write(&self.dest, self.out.get_ref())
+            .map_err(|e| io("write the TIFF file", &e))
     }
 }
 
@@ -380,8 +378,8 @@ impl TiffPages for TiffWriter {
 /// Number of frames in a TIFF file, found by walking its IFD chain, and whether every frame
 /// decodes its header.
 pub(crate) fn count_frames(path: &Path) -> Result<u32, AppError> {
-    let file = File::open(path).map_err(|e| io("read the TIFF file", &e))?;
-    let mut decoder = Decoder::new(BufReader::new(file)).map_err(|_| damaged())?;
+    let bytes = application::vfs::read(path).map_err(|e| io("read the TIFF file", &e))?;
+    let mut decoder = Decoder::new(Cursor::new(bytes)).map_err(|_| damaged())?;
     let mut frames = 1;
     while decoder.more_images() {
         decoder.next_image().map_err(|_| damaged())?;
@@ -396,7 +394,7 @@ pub(crate) fn count_frames(path: &Path) -> Result<u32, AppError> {
 // ----- reading ------------------------------------------------------------------------------
 
 /// A tag stored as a rational or a real number.
-fn rational(decoder: &mut Decoder<BufReader<File>>, tag: Tag) -> Option<f64> {
+fn rational<R: Read + Seek>(decoder: &mut Decoder<R>, tag: Tag) -> Option<f64> {
     match decoder.find_tag(tag).ok()?? {
         Value::Rational(n, d) if d != 0 => Some(f64::from(n) / f64::from(d)),
         Value::Double(v) => Some(v),
@@ -405,7 +403,7 @@ fn rational(decoder: &mut Decoder<BufReader<File>>, tag: Tag) -> Option<f64> {
     }
 }
 
-fn dpi_of(decoder: &mut Decoder<BufReader<File>>) -> f64 {
+fn dpi_of<R: Read + Seek>(decoder: &mut Decoder<R>) -> f64 {
     let x = rational(decoder, Tag::XResolution);
     let unit = decoder
         .find_tag_unsigned::<u32>(Tag::ResolutionUnit)
@@ -429,8 +427,8 @@ fn high_bytes(values: &[u16]) -> Vec<u8> {
 }
 
 /// One frame as a PDF image.
-fn prepare(
-    decoder: &mut Decoder<BufReader<File>>,
+fn prepare<R: Read + Seek>(
+    decoder: &mut Decoder<R>,
     width: u32,
     height: u32,
 ) -> Result<Prepared, AppError> {
@@ -506,8 +504,8 @@ fn prepare(
 
 /// Writes every frame of a TIFF file as a PDF page and returns how many it wrote.
 pub(crate) fn tiff_to_pdf(tiff: &Path, dest: &Path) -> Result<u32, AppError> {
-    let file = File::open(tiff).map_err(|e| io("read the TIFF file", &e))?;
-    let mut decoder = Decoder::new(BufReader::new(file))
+    let bytes = application::vfs::read(tiff).map_err(|e| io("read the TIFF file", &e))?;
+    let mut decoder = Decoder::new(Cursor::new(bytes))
         .map_err(|_| damaged())?
         .with_limits(Limits::default());
     let mut builder = PageBuilder::new();
@@ -549,8 +547,10 @@ pub(crate) fn tiff_to_pdf(tiff: &Path, dest: &Path) -> Result<u32, AppError> {
         }
         decoder.next_image().map_err(|_| damaged())?;
     }
+    let mut out = Vec::new();
     let mut doc: Document = builder.finish();
-    doc.save(dest).map_err(|e| io("write the PDF", &e))?;
+    doc.save_to(&mut out).map_err(|e| io("write the PDF", &e))?;
+    application::vfs::write(dest, &out).map_err(|e| io("write the PDF", &e))?;
     Ok(frames)
 }
 
@@ -559,6 +559,8 @@ mod tests {
     use super::*;
     use application::ports::PictureWriter;
     use domain::Dpi;
+    use std::fs::File;
+    use std::io::BufReader;
 
     /// A page with a dark square on white, big enough for every encoder.
     fn page(w: u32, h: u32, shade: u8) -> RenderedImage {

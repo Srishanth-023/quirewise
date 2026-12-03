@@ -129,7 +129,7 @@ impl TocBuilder for LopdfToc {
         );
         let catalog = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages_id });
         doc.trailer.set("Root", catalog);
-        doc.save(dest)
+        crate::save_doc(&mut doc, dest)
             .map_err(|e| AppError::from_io("write the table of contents", &e))?;
         Ok(())
     }

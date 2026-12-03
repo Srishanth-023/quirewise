@@ -81,7 +81,7 @@ impl CmsEngine {
             TrustStore::empty()
         };
         if let Some(path) = extra {
-            let bytes = std::fs::read(path)
+            let bytes = application::vfs::read(path)
                 .map_err(|e| AppError::from_io("read the file of trusted certificates", &e))?;
             let certs = read_many(&bytes);
             if certs.is_empty() {
@@ -121,7 +121,8 @@ impl SignatureChecker for CmsEngine {
         web: Option<&dyn WebClient>,
         cancel: &CancellationToken,
     ) -> Result<Vec<SignatureReport>, AppError> {
-        let bytes = std::fs::read(input).map_err(|e| AppError::from_io("read the PDF", &e))?;
+        let bytes =
+            application::vfs::read(input).map_err(|e| AppError::from_io("read the PDF", &e))?;
         let trust = self.trust(request.trusted_certificates.as_deref())?;
         let setup = verify::Setup {
             trust: &trust,

@@ -235,15 +235,16 @@ fn unique_name(taken: &[Entry], wanted: &str) -> String {
 pub fn add(doc: &mut Document, paths: &[PathBuf]) -> Result<(), AppError> {
     let mut all = entries(doc);
     for path in paths {
-        let meta =
-            std::fs::metadata(path).map_err(|e| AppError::from_io("read the attachment", &e))?;
-        if !meta.is_file() || meta.len() > MAX_ATTACHMENT_BYTES {
+        let len = application::vfs::len(path)
+            .map_err(|e| AppError::from_io("read the attachment", &e))?;
+        if len > MAX_ATTACHMENT_BYTES {
             return Err(AppError::new(
                 ErrorCode::OptionInvalid,
                 "An attachment must be a file of at most 256 MB.",
             ));
         }
-        let data = std::fs::read(path).map_err(|e| AppError::from_io("read the attachment", &e))?;
+        let data = application::vfs::read_all(path)
+            .map_err(|e| AppError::from_io("read the attachment", &e))?;
         let wanted = path
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())

@@ -62,7 +62,8 @@ pub fn add_text_layers(
 ) -> Result<(), AppError> {
     for (index, path) in layers {
         let target = page_object(doc, index.get())?;
-        let mut overlay = Document::load(path).map_err(|_| unreadable())?;
+        let reader = application::vfs::open(path).map_err(|_| unreadable())?;
+        let mut overlay = Document::load_from(reader).map_err(|_| unreadable())?;
         let page = overlay
             .get_pages()
             .values()

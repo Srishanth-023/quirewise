@@ -67,7 +67,7 @@ fn check(
         ctx,
         &dest,
         &mut |tmp| {
-            std::fs::write(tmp, text.as_bytes())
+            crate::vfs::write(tmp, text.as_bytes())
                 .map_err(|e| AppError::from_io("write the report", &e))
         },
         &|tmp| {

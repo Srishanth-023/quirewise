@@ -10,7 +10,6 @@ use fax::{Color as FaxColor, VecWriter, encoder::Encoder as FaxEncoder};
 use image::codecs::jpeg::{JpegEncoder, PixelDensity};
 use image::{DynamicImage, ExtendedColorType, ImageDecoder, ImageReader};
 use lopdf::dictionary;
-use std::fs;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 
@@ -23,7 +22,8 @@ const JPEG_QUALITY: u8 = 85;
 
 /// Reads a picture file into pixels, turned upright by its EXIF orientation.
 pub(crate) fn load_pixels(path: &Path, scratch: &Path) -> Result<RenderedImage, AppError> {
-    let mut bytes = fs::read(path).map_err(|e| AppError::from_io("read the picture", &e))?;
+    let mut bytes =
+        application::vfs::read(path).map_err(|e| AppError::from_io("read the picture", &e))?;
     if crate::heic::is_heic(&bytes) {
         bytes = crate::heic::to_png(path, scratch)?;
     }
@@ -179,10 +179,12 @@ impl ScanPageWriter for RasterConverter {
                 &placement(cleaned.width, cleaned.height, options.dpi.get()),
             );
         }
+        let mut buf = Vec::new();
         builder
             .finish()
-            .save(dest)
+            .save_to(&mut buf)
             .map_err(|e| AppError::from_io("write the PDF", &e))?;
+        application::vfs::write(dest, &buf).map_err(|e| AppError::from_io("write the PDF", &e))?;
         Ok(images.len() as u32)
     }
 }
@@ -193,6 +195,7 @@ mod tests {
     use domain::Dpi;
     use domain::tools::convert::PictureColor;
     use lopdf::{Document, Object};
+    use std::fs;
 
     /// A photo of a page: white paper with dark text rows on a dark table, saved as a PNG file.
     fn photo_file(dir: &Path, name: &str) -> PathBuf {

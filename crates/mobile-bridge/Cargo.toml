@@ -1,0 +1,47 @@
+[package]
+name = "quirewise-mobile-bridge"
+description = "Quirewise Android FFI and isolated-worker bridge sharing the Quirewise Rust core with Flutter via flutter_rust_bridge and Android JNI."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[lib]
+name = "quirewise_mobile_bridge"
+crate-type = ["cdylib", "rlib"]
+
+[lints.rust]
+missing_docs = "warn"
+unused_must_use = "deny"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(frb_expand)"] }
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "warn"
+dbg_macro = "deny"
+todo = "deny"
+
+[dependencies]
+domain.workspace = true
+application.workspace = true
+quirewise-platform-android = { path = "../platform-android" }
+quirewise-engine-pdfium = { path = "../engines/pdfium" }
+quirewise-engine-lopdf-ops = { path = "../engines/lopdf-ops" }
+quirewise-engine-raster = { path = "../engines/raster" }
+quirewise-engine-export = { path = "../engines/export" }
+quirewise-engine-sign-cms = { path = "../engines/sign-cms" }
+serde.workspace = true
+serde_json.workspace = true
+flutter_rust_bridge = "=2.13.0"
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
+libc = "0.2"
+
+[dev-dependencies]
+test-support.workspace = true
+tempfile = "3"

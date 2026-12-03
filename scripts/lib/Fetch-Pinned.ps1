@@ -6,7 +6,7 @@
 function Invoke-PinnedFetch {
     param(
         [Parameter(Mandatory)][string]$Name,
-        [Parameter(Mandatory)][ValidateSet('x64', 'arm64')][string]$Arch,
+        [Parameter(Mandatory)][ValidateSet('x64', 'arm64', 'android-arm64', 'android-x64')][string]$Arch,
         [Parameter(Mandatory)][string]$Root
     )
     $pins = Get-Content (Join-Path $Root 'scripts/native-pins.json') -Raw | ConvertFrom-Json

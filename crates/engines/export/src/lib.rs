@@ -11,9 +11,8 @@ use application::AppError;
 use application::ports::{DocumentWriter, PictureSource, RenderedImage, SheetData};
 use domain::ErrorCode;
 use domain::layout::PageLayout;
-use std::fs::File;
-use std::io::{BufWriter, Write};
-use std::path::Path;
+use std::io::{Cursor, Write};
+use std::path::{Path, PathBuf};
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
 
@@ -74,9 +73,10 @@ fn bad_output(detail: &str) -> AppError {
 /// Opens a package and checks for its content types, its main part and, for presentations and
 /// workbooks, the number of slides or sheets.
 fn verify_package(path: &Path, parts: u32) -> Result<(), AppError> {
-    let file = File::open(path).map_err(|e| AppError::from_io("check the document", &e))?;
-    let mut archive =
-        zip::ZipArchive::new(file).map_err(|_| bad_output("it is not a valid package"))?;
+    let bytes =
+        application::vfs::read(path).map_err(|e| AppError::from_io("check the document", &e))?;
+    let mut archive = zip::ZipArchive::new(Cursor::new(bytes))
+        .map_err(|_| bad_output("it is not a valid package"))?;
     let mut names: Vec<String> = Vec::with_capacity(archive.len());
     for i in 0..archive.len() {
         let entry = archive
@@ -113,7 +113,8 @@ fn verify_package(path: &Path, parts: u32) -> Result<(), AppError> {
 
 /// A zip file being written.
 pub(crate) struct Package {
-    zip: ZipWriter<BufWriter<File>>,
+    dest: PathBuf,
+    zip: ZipWriter<Cursor<Vec<u8>>>,
     options: SimpleFileOptions,
 }
 
@@ -124,9 +125,9 @@ fn zip_failed() -> AppError {
 impl Package {
     /// Starts a package at `dest`.
     pub(crate) fn create(dest: &Path) -> Result<Self, AppError> {
-        let file = File::create(dest).map_err(|e| AppError::from_io("write the document", &e))?;
         Ok(Self {
-            zip: ZipWriter::new(BufWriter::new(file)),
+            dest: dest.to_path_buf(),
+            zip: ZipWriter::new(Cursor::new(Vec::new())),
             options: SimpleFileOptions::default()
                 .compression_method(zip::CompressionMethod::Deflated),
         })
@@ -149,8 +150,11 @@ impl Package {
 
     /// Writes the end of the package and flushes it to disk.
     pub(crate) fn finish(self) -> Result<(), AppError> {
-        let mut out = self.zip.finish().map_err(|_| zip_failed())?;
-        out.flush()
+        let mut cursor = self.zip.finish().map_err(|_| zip_failed())?;
+        cursor
+            .flush()
+            .map_err(|e| AppError::from_io("write the document", &e))?;
+        application::vfs::write(&self.dest, cursor.get_ref())
             .map_err(|e| AppError::from_io("write the document", &e))
     }
 }

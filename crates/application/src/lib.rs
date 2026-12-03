@@ -23,6 +23,7 @@ pub mod runtime;
 pub mod signing;
 pub mod tool;
 pub mod tools;
+pub mod vfs;
 
 #[cfg(test)]
 mod testing;

@@ -147,6 +147,7 @@ impl Cert {
     }
 
     /// The SHA-1 thumbprint as 40 upper case hex digits.
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub fn thumbprint(&self) -> String {
         hex(&Hash::Sha1.digest(&self.der)).to_ascii_uppercase()
     }

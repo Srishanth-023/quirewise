@@ -35,20 +35,20 @@ fn needs_network() -> AppError {
 }
 
 fn read_input(path: &Path) -> Result<Vec<u8>, AppError> {
-    let meta = std::fs::metadata(path).map_err(|e| AppError::from_io("read the PDF", &e))?;
-    if meta.len() > MAX_INPUT {
+    let size = application::vfs::len(path).map_err(|e| AppError::from_io("read the PDF", &e))?;
+    if size > MAX_INPUT {
         return Err(AppError::new(
             ErrorCode::PdfLimitExceeded,
             "The PDF is too large to sign. Split it or compress it first.",
         ));
     }
-    std::fs::read(path).map_err(|e| AppError::from_io("read the PDF", &e))
+    application::vfs::read(path).map_err(|e| AppError::from_io("read the PDF", &e))
 }
 
 fn identity(key: &KeyChoice) -> Result<Identity, AppError> {
     match key {
         KeyChoice::Pfx { path, password } => {
-            let bytes = std::fs::read(path)
+            let bytes = application::vfs::read(path)
                 .map_err(|e| AppError::from_io("read the certificate file", &e))?;
             load_pfx(&bytes, password.expose())
         }
@@ -241,7 +241,8 @@ pub(crate) fn sign_with(
     }
 
     cancel.check()?;
-    std::fs::write(dest, &bytes).map_err(|e| AppError::from_io("write the signed PDF", &e))?;
+    application::vfs::write(dest, &bytes)
+        .map_err(|e| AppError::from_io("write the signed PDF", &e))?;
     Ok(SignOutcome {
         field,
         signer: id.signer().subject(),

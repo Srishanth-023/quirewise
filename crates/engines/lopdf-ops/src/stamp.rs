@@ -44,16 +44,16 @@ fn bad_picture() -> AppError {
 }
 
 pub(crate) fn load_picture(doc: &mut Document, path: &Path) -> Result<Picture, AppError> {
-    let size = std::fs::metadata(path)
-        .map_err(|e| AppError::from_io("read the picture", &e))?
-        .len();
+    let size =
+        application::vfs::len(path).map_err(|e| AppError::from_io("read the picture", &e))?;
     if size > MAX_PICTURE_BYTES {
         return Err(AppError::new(
             ErrorCode::OptionInvalid,
             "The picture file is larger than 50 MB. Use a smaller picture.",
         ));
     }
-    let bytes = std::fs::read(path).map_err(|e| AppError::from_io("read the picture", &e))?;
+    let bytes =
+        application::vfs::read_all(path).map_err(|e| AppError::from_io("read the picture", &e))?;
     load_picture_bytes(doc, &bytes)
 }
 

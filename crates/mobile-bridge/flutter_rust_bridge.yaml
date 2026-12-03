@@ -1,0 +1,7 @@
+rust_input: crate::api
+rust_root: .
+rust_output: src/frb_generated.rs
+dart_output: ../../apps/mobile/lib/src/rust
+dart_root: ../../apps/mobile
+add_mod_to_lib: false
+web: false

@@ -7,8 +7,7 @@ use domain::tools::convert::{PictureColor, PictureFormat, TiffCompression};
 use image::codecs::jpeg::{JpegEncoder, PixelDensity};
 use image::codecs::png::PngEncoder;
 use image::{ExtendedColorType, ImageEncoder, ImageReader};
-use std::fs::{self, File};
-use std::io::BufWriter;
+use std::io::Cursor;
 use std::path::Path;
 
 use crate::RasterConverter;
@@ -73,21 +72,22 @@ impl PictureWriter for RasterConverter {
             Pixels::Rgb(v) => (v, ExtendedColorType::Rgb8),
             Pixels::Gray(v) => (v, ExtendedColorType::L8),
         };
-        let file = File::create(dest).map_err(|e| AppError::from_io("write the picture", &e))?;
-        let out = BufWriter::new(file);
+        let mut bytes = Vec::new();
         match spec.format {
             PictureFormat::Jpg => {
-                let mut encoder = JpegEncoder::new_with_quality(out, spec.jpeg_quality);
+                let mut encoder = JpegEncoder::new_with_quality(&mut bytes, spec.jpeg_quality);
                 let dpi = u16::try_from(spec.dpi.get()).unwrap_or(u16::MAX);
                 encoder.set_pixel_density(PixelDensity::dpi(dpi));
                 encoder
                     .encode(data, image.width, image.height, color_type)
-                    .map_err(|_| encode_failed())
+                    .map_err(|_| encode_failed())?;
             }
-            _ => PngEncoder::new(out)
+            _ => PngEncoder::new(&mut bytes)
                 .write_image(data, image.width, image.height, color_type)
-                .map_err(|_| encode_failed()),
+                .map_err(|_| encode_failed())?,
         }
+        application::vfs::write(dest, &bytes)
+            .map_err(|e| AppError::from_io("write the picture", &e))
     }
 
     fn start_tiff(&self, dest: &Path, spec: &TiffSpec) -> Result<Box<dyn TiffPages>, AppError> {
@@ -106,7 +106,7 @@ impl PictureWriter for RasterConverter {
                 "The picture could not be read back after writing, so it was not saved.",
             )
         };
-        if fs::metadata(path).map_err(|_| wrong())?.len() == 0 {
+        if application::vfs::len(path).map_err(|_| wrong())? == 0 {
             return Err(wrong());
         }
         if format == PictureFormat::Tiff {
@@ -116,8 +116,8 @@ impl PictureWriter for RasterConverter {
                 Err(wrong())
             };
         }
-        ImageReader::open(path)
-            .map_err(|_| wrong())?
+        let bytes = application::vfs::read(path).map_err(|_| wrong())?;
+        ImageReader::new(Cursor::new(bytes))
             .with_guessed_format()
             .map_err(|_| wrong())?
             .decode()

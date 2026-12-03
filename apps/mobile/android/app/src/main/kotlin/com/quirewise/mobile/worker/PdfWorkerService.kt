@@ -1,0 +1,101 @@
+package com.quirewise.mobile.worker
+
+import android.app.Service
+import android.content.Intent
+import android.os.IBinder
+import android.os.ParcelFileDescriptor
+import androidx.annotation.Keep
+
+class PdfWorkerService : Service() {
+
+    @Volatile
+    private var initialized = false
+
+    @Keep
+    private class OutputAllocator(
+        private val host: IPdfWorkerHost,
+        private val trackedFds: MutableList<ParcelFileDescriptor>,
+    ) {
+        @Keep
+        @Suppress("unused")
+        fun openOutputFd(fileName: String): Int {
+            val pfd = host.openOutputSlot(fileName) ?: return -1
+            trackedFds.add(pfd)
+            return pfd.fd
+        }
+    }
+
+    @Synchronized
+    private fun ensureInitialized(nativeLibDir: String?): String? {
+        if (initialized) return null
+        val dir = nativeLibDir?.takeIf { it.isNotBlank() } ?: applicationInfo.nativeLibraryDir
+        val res = PdfWorkerNative.nativeInit(dir)
+        return if (res.contains("\"ok\":true")) {
+            initialized = true
+            null
+        } else {
+            res
+        }
+    }
+
+    private val binder = object : IPdfWorkerService.Stub() {
+        override fun pingWorker(nativeLibDir: String?): String {
+            return ensureInitialized(nativeLibDir) ?: """{"ok":true,"data":true}"""
+        }
+
+        override fun runQueryFd(
+            queryJson: String,
+            inputFd: ParcelFileDescriptor?,
+            inputName: String?,
+        ): String {
+            if (inputFd == null) {
+                return """{"ok":false,"error":{"code":"QW-PATH-DENIED","message":"Missing input descriptor."}}"""
+            }
+            return try {
+                val initErr = ensureInitialized(null)
+                if (initErr != null) {
+                    initErr
+                } else {
+                    PdfWorkerNative.nativeRunQueryFd(
+                        queryJson,
+                        inputFd.fd,
+                        inputName ?: "document.pdf",
+                    )
+                }
+            } finally {
+                runCatching { inputFd.close() }
+            }
+        }
+
+        override fun runUnitFds(
+            unitJson: String,
+            inputFds: Array<ParcelFileDescriptor>?,
+            inputNames: Array<String>?,
+            host: IPdfWorkerHost?,
+        ): String {
+            if (inputFds == null || inputNames == null || host == null) {
+                return """{"ok":false,"error":{"code":"QW-INTERNAL","message":"Invalid worker arguments."}}"""
+            }
+            val outputTracked = mutableListOf<ParcelFileDescriptor>()
+            return try {
+                val initErr = ensureInitialized(null)
+                if (initErr != null) {
+                    initErr
+                } else {
+                    val rawFds = IntArray(inputFds.size) { i -> inputFds[i].fd }
+                    val allocator = OutputAllocator(host, outputTracked)
+                    PdfWorkerNative.nativeRunUnitFds(unitJson, rawFds, inputNames, allocator)
+                }
+            } finally {
+                for (pfd in inputFds) {
+                    runCatching { pfd.close() }
+                }
+                for (pfd in outputTracked) {
+                    runCatching { pfd.close() }
+                }
+            }
+        }
+    }
+
+    override fun onBind(intent: Intent?): IBinder = binder
+}

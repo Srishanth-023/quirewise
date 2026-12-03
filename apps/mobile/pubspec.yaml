@@ -1,0 +1,25 @@
+name: quirewise_mobile
+description: "Offline-first, privacy-focused PDF toolkit powered by Quirewise's shared Rust core."
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.12.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_rust_bridge: 2.13.0
+  flutter_riverpod: ^3.3.1
+  go_router: ^17.0.0
+  shared_preferences: ^2.5.3
+  path_provider: ^2.1.5
+  local_auth: ^3.0.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true

@@ -17,6 +17,8 @@ function Get-Layer([string]$manifest) {
     if ($m -match '/crates/domain/') { return 'domain' }
     if ($m -match '/crates/application/') { return 'application' }
     if ($m -match '/crates/infrastructure/') { return 'infrastructure' }
+    if ($m -match '/crates/platform-android/') { return 'platform-android' }
+    if ($m -match '/crates/mobile-bridge/') { return 'mobile-bridge' }
     if ($m -match '/crates/worker/') { return 'worker' }
     if ($m -match '/crates/cli/') { return 'cli' }
     if ($m -match '/apps/desktop/src-tauri/') { return 'shell' }
@@ -25,13 +27,15 @@ function Get-Layer([string]$manifest) {
 
 # Layers each layer may depend on (workspace edges only).
 $allowed = @{
-    domain         = @()
-    application    = @('domain')
-    infrastructure = @('domain', 'application')
-    engine         = @('domain', 'application')
-    worker         = @('domain', 'application', 'infrastructure', 'engine')
-    cli            = @('domain', 'application', 'infrastructure', 'engine')
-    shell          = @('domain', 'application', 'infrastructure')
+    domain             = @()
+    application        = @('domain')
+    infrastructure     = @('domain', 'application')
+    'platform-android' = @('domain', 'application')
+    engine             = @('domain', 'application')
+    worker             = @('domain', 'application', 'infrastructure', 'engine')
+    'mobile-bridge'    = @('domain', 'application', 'platform-android', 'engine')
+    cli                = @('domain', 'application', 'infrastructure', 'engine')
+    shell              = @('domain', 'application', 'infrastructure')
 }
 # External crates allowed in `domain` (normal dependencies only).
 $domainExternal = @('serde', 'schemars', 'thiserror')

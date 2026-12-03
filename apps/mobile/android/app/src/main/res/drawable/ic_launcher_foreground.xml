@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Crisp white document sheet matching Quirewise desktop icon -->
+    <path
+        android:fillColor="#FEFEFE"
+        android:pathData="M34,24 L62,24 L74,36 L74,84 L34,84 Z" />
+    <!-- Folded corner cut reveal -->
+    <path
+        android:fillColor="#B71F37"
+        android:pathData="M62,24 L74,24 L74,36 Z" />
+    <!-- Crisp crimson-tinted paper fold -->
+    <path
+        android:fillColor="#E9BAC2"
+        android:pathData="M62,24 L62,36 L74,24 Z" />
+    <path
+        android:fillColor="#9A162B"
+        android:pathData="M62,36 L74,36 L74,24 Z" />
+</vector>

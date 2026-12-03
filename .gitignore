@@ -120,3 +120,20 @@ apps/desktop/src-tauri/staging/
 
 # build-msi.ps1 output
 /dist/
+
+# Flutter & Android mobile artifacts
+apps/mobile/build/
+apps/mobile/.dart_tool/
+apps/mobile/.flutter-plugins
+apps/mobile/.flutter-plugins-dependencies
+apps/mobile/android/.gradle/
+apps/mobile/android/app/build/
+apps/mobile/android/build/
+apps/mobile/android/local.properties
+apps/mobile/android/key.properties
+apps/mobile/android/app/src/main/jniLibs/
+!apps/mobile/lib/models/
+!apps/mobile/lib/models/**
+*.keystore
+*.jks
+!apps/mobile/android/gradle/wrapper/gradle-wrapper.jar

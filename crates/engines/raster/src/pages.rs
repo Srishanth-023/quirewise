@@ -54,8 +54,9 @@ impl PageImageWriter for RasterConverter {
         let pages_id = doc.new_object_id();
         let mut kids: Vec<Object> = Vec::with_capacity(pages.len());
         for page in pages {
-            let rgb = ImageReader::open(&page.png)
-                .map_err(|e| AppError::from_io("read a page picture", &e))?
+            let file = application::vfs::open(&page.png)
+                .map_err(|e| AppError::from_io("read a page picture", &e))?;
+            let rgb = ImageReader::new(std::io::BufReader::new(file))
                 .with_guessed_format()
                 .map_err(|_| unreadable())?
                 .decode()
@@ -101,7 +102,13 @@ impl PageImageWriter for RasterConverter {
         );
         let catalog = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages_id });
         doc.trailer.set("Root", catalog);
-        doc.save(dest)
+        let file = application::vfs::create(dest)
+            .map_err(|e| AppError::from_io("write the document", &e))?;
+        let mut writer = std::io::BufWriter::new(file);
+        doc.save_to(&mut writer)
+            .map_err(|e| AppError::from_io("write the document", &e))?;
+        writer
+            .flush()
             .map_err(|e| AppError::from_io("write the document", &e))?;
         Ok(())
     }

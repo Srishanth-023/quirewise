@@ -5,6 +5,8 @@ members = [
   "crates/domain",
   "crates/application",
   "crates/infrastructure",
+  "crates/platform-android",
+  "crates/mobile-bridge",
   "crates/worker",
   "crates/cli",
   "crates/test-support",

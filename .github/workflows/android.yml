@@ -1,0 +1,92 @@
+name: android
+
+on:
+  pull_request:
+    paths:
+      - 'crates/**'
+      - 'apps/mobile/**'
+      - 'scripts/android/**'
+      - 'scripts/checks/**'
+      - 'scripts/native-pins.json'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - '.github/workflows/android.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'crates/**'
+      - 'apps/mobile/**'
+      - 'scripts/android/**'
+      - 'scripts/checks/**'
+      - 'scripts/native-pins.json'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - '.github/workflows/android.yml'
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  android-verify:
+    name: Android Rust + Flutter + 16KB Verification
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Install Rust targets
+        run: |
+          rustup show active-toolchain
+          rustup target add aarch64-linux-android x86_64-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install Android NDK 28.2
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'ndk;28.2.13676358 platforms;android-36 build-tools;36.0.0'
+
+      - name: Install cargo-ndk
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Check workspace boundaries & mobile Rust crates
+        run: |
+          pwsh -File ./scripts/checks/check-deps.ps1
+          cargo fmt --all -- --check
+          cargo clippy -p quirewise-platform-android -p quirewise-mobile-bridge --all-targets --locked -- -D warnings
+          cargo test -p quirewise-platform-android -p quirewise-mobile-bridge --locked
+
+      - name: Build 16 KB aligned Android native libs & fetch PDFium
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_SDK_ROOT }}/ndk/28.2.13676358
+        run: |
+          pwsh -File ./scripts/android/build-rust.ps1
+
+      - name: Flutter analyze & tests
+        working-directory: apps/mobile
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
+
+      - name: Build Android Release APK & AAB (arm64-v8a + x86_64)
+        working-directory: apps/mobile
+        run: |
+          flutter build apk --release --target-platform android-arm64,android-x64
+          flutter build appbundle --release --target-platform android-arm64,android-x64

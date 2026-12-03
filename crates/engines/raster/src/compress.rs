@@ -296,6 +296,30 @@ fn encode_jpeg(image: &DynamicImage, kind: Pixels, quality: u8) -> Option<Vec<u8
     Some(out)
 }
 
+fn load_doc(source: &Path) -> Result<Document, AppError> {
+    let options = LoadOptions {
+        max_decompressed_size: Some(MAX_STREAM_EXPANSION),
+        ..LoadOptions::default()
+    };
+    let reader = application::vfs::open(source).map_err(|_| damaged())?;
+    Document::load_from_with_options(reader, options).map_err(|_| damaged())
+}
+
+fn save_doc(doc: &mut Document, dest: &Path, action: &str) -> Result<(), AppError> {
+    let file = application::vfs::create(dest).map_err(|e| AppError::from_io(action, &e))?;
+    let mut writer = std::io::BufWriter::new(file);
+    doc.save_to(&mut writer)
+        .map_err(|e| AppError::from_io(action, &e))?;
+    std::io::Write::flush(&mut writer).map_err(|e| AppError::from_io(action, &e))
+}
+
+fn damaged() -> AppError {
+    AppError::new(
+        ErrorCode::PdfDamaged,
+        "This file is damaged or uses an unsupported format. Try the Repair tool.",
+    )
+}
+
 impl ImageOptimizer for RasterConverter {
     fn optimize_images(
         &self,
@@ -303,16 +327,7 @@ impl ImageOptimizer for RasterConverter {
         settings: &CompressSettings,
         dest: &Path,
     ) -> Result<ImageReport, AppError> {
-        let options = LoadOptions {
-            max_decompressed_size: Some(MAX_STREAM_EXPANSION),
-            ..LoadOptions::default()
-        };
-        let mut doc = Document::load_with_options(source, options).map_err(|_| {
-            AppError::new(
-                ErrorCode::PdfDamaged,
-                "This file is damaged or uses an unsupported format. Try the Repair tool.",
-            )
-        })?;
+        let mut doc = load_doc(source)?;
         let placed = placements(&doc);
         let mut report = ImageReport {
             found: doc
@@ -370,8 +385,7 @@ impl ImageOptimizer for RasterConverter {
             stream.allows_compression = false;
             report.replaced += 1;
         }
-        doc.save(dest)
-            .map_err(|e| AppError::from_io("write the compressed document", &e))?;
+        save_doc(&mut doc, dest, "write the compressed document")?;
         Ok(report)
     }
 
@@ -437,19 +451,9 @@ fn grayscale_pictures(doc: &mut Document) -> ImageReport {
 impl RasterConverter {
     /// The grayscale pass behind [`ImageOptimizer::grayscale_images`].
     fn grayscale_file(source: &Path, dest: &Path) -> Result<ImageReport, AppError> {
-        let options = LoadOptions {
-            max_decompressed_size: Some(MAX_STREAM_EXPANSION),
-            ..LoadOptions::default()
-        };
-        let mut doc = Document::load_with_options(source, options).map_err(|_| {
-            AppError::new(
-                ErrorCode::PdfDamaged,
-                "This file is damaged or uses an unsupported format. Try the Repair tool.",
-            )
-        })?;
+        let mut doc = load_doc(source)?;
         let report = grayscale_pictures(&mut doc);
-        doc.save(dest)
-            .map_err(|e| AppError::from_io("write the gray document", &e))?;
+        save_doc(&mut doc, dest, "write the gray document")?;
         Ok(report)
     }
 }

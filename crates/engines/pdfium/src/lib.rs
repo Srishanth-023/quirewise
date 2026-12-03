@@ -10,6 +10,7 @@ mod facts;
 mod headings;
 mod layout;
 mod region;
+mod writer;
 
 use application::AppError;
 use application::Password;
@@ -36,19 +37,23 @@ pub struct PdfiumEngine {
 }
 
 impl PdfiumEngine {
-    /// Loads `pdfium.dll` from `library_dir`. Later calls reuse the first successful load, since
-    /// PDFium can be bound only once per process.
+    /// Loads `pdfium.dll` (or `libpdfium.so` on Android) from `library_dir`. Later calls reuse the
+    /// first successful load, since PDFium can be bound only once per process.
     pub fn load(library_dir: &Path) -> Result<Self, AppError> {
         let loaded = PDFIUM.get_or_init(|| {
-            Pdfium::bind_to_library(Pdfium::pdfium_platform_library_name_at_path(library_dir))
-                .map(Pdfium::new)
-                .map_err(|e| e.to_string())
+            let at_dir =
+                Pdfium::bind_to_library(Pdfium::pdfium_platform_library_name_at_path(library_dir));
+            #[cfg(target_os = "android")]
+            let bound = at_dir.or_else(|_| Pdfium::bind_to_library("libpdfium.so"));
+            #[cfg(not(target_os = "android"))]
+            let bound = at_dir;
+            bound.map(Pdfium::new).map_err(|e| e.to_string())
         });
         match loaded {
             Ok(pdfium) => Ok(Self { pdfium }),
             Err(_) => Err(AppError::new(
                 ErrorCode::ComponentMissing,
-                "The PDF engine (pdfium.dll) could not be loaded. Reinstall Quirewise or check that antivirus did not remove it.",
+                "The PDF engine (PDFium) could not be loaded. Reinstall Quirewise or check your installation.",
             )),
         }
     }
@@ -58,9 +63,22 @@ impl PdfiumEngine {
         path: &Path,
         password: Option<&Password>,
     ) -> Result<PdfDocument<'a>, AppError> {
+        let reader = application::vfs::open(path)
+            .map_err(|io| map_error(&PdfiumError::IoError(io), password.is_some()))?;
         self.pdfium
-            .load_pdf_from_file(path, password.map(Password::expose))
+            .load_pdf_from_reader(reader, password.map(Password::expose))
             .map_err(|e| map_error(&e, password.is_some()))
+    }
+
+    pub(crate) fn save_doc(
+        doc: &PdfDocument<'_>,
+        dest: &Path,
+        had_password: bool,
+    ) -> Result<(), AppError> {
+        let mut writer = application::vfs::create(dest)
+            .map_err(|io| map_error(&PdfiumError::IoError(io), had_password))?;
+        doc.save_to_writer(&mut writer)
+            .map_err(|e| map_error(&e, had_password))
     }
 }
 
@@ -140,8 +158,7 @@ impl FormFlattener for PdfiumEngine {
             page.flatten()
                 .map_err(|e| map_error(&e, password.is_some()))?;
         }
-        doc.save_to_file(dest)
-            .map_err(|e| map_error(&e, password.is_some()))
+        Self::save_doc(&doc, dest, password.is_some())
     }
 }
 
@@ -158,8 +175,7 @@ impl application::ports::PdfRepairer for PdfiumEngine {
         dest: &Path,
     ) -> Result<application::ports::RepairOutcome, AppError> {
         let doc = self.open(source, password)?;
-        doc.save_to_file(dest)
-            .map_err(|e| map_error(&e, password.is_some()))?;
+        Self::save_doc(&doc, dest, password.is_some())?;
         Ok(application::ports::RepairOutcome::default())
     }
 }

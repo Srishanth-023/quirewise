@@ -25,6 +25,7 @@ mod paint;
 mod pdfa;
 mod pdfa_icc;
 mod pdfa_xmp;
+mod protect;
 mod redact;
 mod redactfont;
 mod replace;
@@ -38,6 +39,7 @@ mod unifont;
 
 pub use fonts::InstalledFonts;
 pub use pdfa::LopdfPdfa;
+pub use protect::{LopdfPackager, LopdfSecurity};
 pub use textdoc::LopdfTextDoc;
 pub use toc::LopdfToc;
 
@@ -50,7 +52,7 @@ use application::ports::{
 };
 use domain::ErrorCode;
 use lopdf::{Document, LoadOptions};
-use std::fs;
+use std::io::Write as _;
 use std::path::Path;
 
 /// Largest size any one stream may expand to while loading (decompression bomb guard).
@@ -69,6 +71,16 @@ fn damaged() -> AppError {
     )
 }
 
+pub(crate) fn save_doc(doc: &mut Document, dest: &Path) -> std::io::Result<()> {
+    let file = application::vfs::create(dest)?;
+    let mut writer = std::io::BufWriter::new(file);
+    doc.save_to(&mut writer)?;
+    writer
+        .into_inner()
+        .map_err(std::io::IntoInnerError::into_error)
+        .and_then(|mut w| w.flush())
+}
+
 /// [`PdfEditor`] over lopdf. It rewrites the whole file, so it is used on finished, unencrypted
 /// outputs, never on user files directly.
 #[derive(Debug, Clone, Copy, Default)]
@@ -78,8 +90,7 @@ impl PdfEditor for LopdfEditor {
     fn apply(&self, source: &Path, edit: &PdfEdit, dest: &Path) -> Result<(), AppError> {
         let mut doc = LopdfStructure::load(source, None)?;
         edit::apply(&mut doc, edit)?;
-        doc.save(dest)
-            .map_err(|e| AppError::from_io("write the edited document", &e))?;
+        save_doc(&mut doc, dest).map_err(|e| AppError::from_io("write the edited document", &e))?;
         Ok(())
     }
 
@@ -91,7 +102,7 @@ impl PdfEditor for LopdfEditor {
     ) -> Result<application::ports::RedactOutcome, AppError> {
         let mut doc = LopdfStructure::load(source, None)?;
         let outcome = redact::redact(&mut doc, plan)?;
-        doc.save(dest)
+        save_doc(&mut doc, dest)
             .map_err(|e| AppError::from_io("write the redacted document", &e))?;
         Ok(outcome)
     }
@@ -169,7 +180,9 @@ impl LopdfStructure {
             max_decompressed_size: Some(MAX_STREAM_EXPANSION),
             ..LoadOptions::default()
         };
-        let doc = Document::load_with_options(path, options).map_err(|e| match e {
+        let reader =
+            application::vfs::open(path).map_err(|e| AppError::from_io("open the file", &e))?;
+        let doc = Document::load_from_with_options(reader, options).map_err(|e| match e {
             lopdf::Error::InvalidPassword => AppError::new(
                 ErrorCode::PdfWrongPassword,
                 "The password is not correct. Check it and try again.",
@@ -189,9 +202,8 @@ impl StructureFacts for LopdfStructure {
         path: &Path,
         password: Option<&Password>,
     ) -> Result<StructureReport, AppError> {
-        let file_size = fs::metadata(path)
-            .map_err(|e| AppError::from_io("read the file", &e))?
-            .len();
+        let file_size =
+            application::vfs::len(path).map_err(|e| AppError::from_io("read the file", &e))?;
         // The first load never uses the password: the Encrypt dictionary is stored in the clear
         // and lopdf drops it from the document once it decrypts.
         let first = Self::load(path, None)?;
@@ -216,6 +228,7 @@ impl StructureFacts for LopdfStructure {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
     use std::path::PathBuf;
     use test_support::{minimal_pdf, minimal_pdf_with_catalog, qpdf_exe};
 

@@ -722,7 +722,7 @@ impl PdfaNormalizer for LopdfPdfa {
     ) -> Result<Vec<String>, AppError> {
         let mut doc = LopdfStructure::load(source, None)?;
         let notes = normalize(&mut doc, level, Moment(now_unix))?;
-        doc.save(dest)
+        crate::save_doc(&mut doc, dest)
             .map_err(|e| AppError::from_io("write the PDF/A document", &e))?;
         Ok(notes)
     }
