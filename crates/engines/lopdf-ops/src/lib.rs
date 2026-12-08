@@ -41,6 +41,7 @@ pub use fonts::InstalledFonts;
 pub use pdfa::LopdfPdfa;
 pub use protect::{LopdfPackager, LopdfSecurity};
 pub use textdoc::LopdfTextDoc;
+pub use textlayer::write_invisible_text_page;
 pub use toc::LopdfToc;
 
 use application::AppError;

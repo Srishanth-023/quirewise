@@ -7,6 +7,7 @@
 //! provided over Binder.
 #![allow(unsafe_code)]
 
+use application::AppError;
 use domain::ErrorCode;
 use domain::limits::SafetyLimits;
 use jni::JNIEnv;
@@ -255,6 +256,38 @@ pub extern "system" fn Java_com_quirewise_mobile_worker_PdfWorkerNative_nativeRu
         rewritten = rewritten.replace(&format!("__FD_{idx}__"), &vpath.to_string_lossy());
     }
 
+    let ocr_guard = if let (Ok(vm), Ok(alloc_ref)) =
+        (env.get_java_vm(), env.new_global_ref(&output_allocator))
+    {
+        Some(crate::ocr_android::install_ocr_host(Arc::new(
+            move |png_bytes| {
+                let mut jenv = vm
+                    .attach_current_thread_as_daemon()
+                    .map_err(|e| domain::DomainError::option("ocr", e.to_string()))?;
+                let jarr = jenv
+                    .byte_array_from_slice(png_bytes)
+                    .map_err(|e| AppError::internal(&e.to_string()))?;
+                let res = jenv
+                    .call_method(
+                        &alloc_ref,
+                        "recognizePng",
+                        "([B)Ljava/lang/String;",
+                        &[JValue::Object(&jarr)],
+                    )
+                    .map_err(|e| AppError::internal(&e.to_string()))?;
+                let jstr_obj = res.l().map_err(|e| AppError::internal(&e.to_string()))?;
+                let jstr = JString::from(jstr_obj);
+                let out: String = jenv
+                    .get_string(&jstr)
+                    .map_err(|e| AppError::internal(&e.to_string()))?
+                    .into();
+                Ok(out)
+            },
+        )))
+    } else {
+        None
+    };
+
     let run_result: Result<application::run_tool::UnitRequest, _> =
         serde_json::from_str(&rewritten);
     let artifacts = match run_result {
@@ -264,10 +297,12 @@ pub extern "system" fn Java_com_quirewise_mobile_worker_PdfWorkerNative_nativeRu
             &application::NoProgress,
         ),
         Err(e) => {
+            drop(ocr_guard);
             vfs.clear_session(sid);
             return to_jstring(&mut env, &err_json(ErrorCode::Internal, &e.to_string()));
         }
     };
+    drop(ocr_guard);
 
     let artifacts = match artifacts {
         Ok(list) => list,

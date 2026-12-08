@@ -23,6 +23,13 @@ class PdfWorkerService : Service() {
             trackedFds.add(pfd)
             return pfd.fd
         }
+
+        @Keep
+        @Suppress("unused")
+        fun recognizePng(pngBytes: ByteArray): String {
+            return runCatching { host.recognizePng(pngBytes) }.getOrNull()
+                ?: """{"ok":false,"error":"OCR host bridge unavailable"}"""
+        }
     }
 
     @Synchronized

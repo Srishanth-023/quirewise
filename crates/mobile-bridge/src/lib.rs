@@ -8,6 +8,7 @@
 
 pub mod api;
 pub mod availability;
+mod ocr_android;
 pub mod services;
 pub mod verifier;
 pub mod vfs_isolated;

@@ -4,14 +4,19 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
+import android.graphics.BitmapFactory
 import android.os.DeadObjectException
 import android.os.IBinder
 import android.os.ParcelFileDescriptor
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 class WorkerClient(private val context: Context) {
@@ -145,6 +150,56 @@ class WorkerClient(private val context: Context) {
                         allocatedSlots.add(tempFile to safeName)
                     }
                     return pfd
+                }
+
+                override fun recognizePng(pngBytes: ByteArray?): String {
+                    if (pngBytes == null || pngBytes.isEmpty()) {
+                        return """{"ok":false,"error":"Empty OCR image"}"""
+                    }
+                    val bitmap = BitmapFactory.decodeByteArray(pngBytes, 0, pngBytes.size)
+                        ?: return """{"ok":false,"error":"Could not decode OCR image"}"""
+                    val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+                    val latch = CountDownLatch(1)
+                    var resultJson = """{"ok":false,"error":"OCR timed out"}"""
+                    try {
+                        recognizer.process(InputImage.fromBitmap(bitmap, 0))
+                            .addOnSuccessListener { visionText ->
+                                val words = JSONArray()
+                                for (block in visionText.textBlocks) {
+                                    for (line in block.lines) {
+                                        for (elem in line.elements) {
+                                            val box = elem.boundingBox ?: continue
+                                            words.put(
+                                                JSONObject()
+                                                    .put("text", elem.text)
+                                                    .put("x", box.left)
+                                                    .put("y", box.top)
+                                                    .put("w", box.width().coerceAtLeast(1))
+                                                    .put("h", box.height().coerceAtLeast(1))
+                                            )
+                                        }
+                                    }
+                                }
+                                resultJson = JSONObject()
+                                    .put("ok", true)
+                                    .put("text", visionText.text)
+                                    .put("words", words)
+                                    .toString()
+                                latch.countDown()
+                            }
+                            .addOnFailureListener { err ->
+                                resultJson = JSONObject()
+                                    .put("ok", false)
+                                    .put("error", err.message ?: "ML Kit OCR failed")
+                                    .toString()
+                                latch.countDown()
+                            }
+                        latch.await(60, TimeUnit.SECONDS)
+                    } finally {
+                        runCatching { recognizer.close() }
+                        bitmap.recycle()
+                    }
+                    return resultJson
                 }
             }
 

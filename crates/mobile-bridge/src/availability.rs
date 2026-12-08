@@ -118,13 +118,8 @@ pub fn availability_for(id: ToolId) -> ToolAvailability {
         | ToolId::ExtractImages
         | ToolId::PdfToText
         | ToolId::TiffToPdf
-        | ToolId::PdfToTiff => ToolAvailability::available(id),
-
-        ToolId::Ocr => ToolAvailability::on_demand(
-            id,
-            "tessdata-eng",
-            "On-device OCR activates after downloading verified language data in Settings.",
-        ),
+        | ToolId::PdfToTiff
+        | ToolId::Ocr => ToolAvailability::available(id),
         ToolId::SmartSplit | ToolId::AiSummarizer | ToolId::TranslatePdf => {
             ToolAvailability::on_demand(
                 id,
@@ -179,8 +174,8 @@ mod tests {
             .iter()
             .filter(|t| t.status == AndroidAvailabilityKind::DesktopOnly)
             .count();
-        assert_eq!(available, 57);
-        assert_eq!(on_demand, 4);
+        assert_eq!(available, 58);
+        assert_eq!(on_demand, 3);
         assert_eq!(desktop_only, 7);
         assert_eq!(available + on_demand + desktop_only, 68);
         assert_eq!(

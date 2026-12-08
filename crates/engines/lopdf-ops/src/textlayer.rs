@@ -137,6 +137,77 @@ pub fn add_text_layers(
     Ok(())
 }
 
+fn escape_pdf_literal(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for ch in text.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '(' => out.push_str("\\("),
+            ')' => out.push_str("\\)"),
+            c if c.is_ascii() && !c.is_ascii_control() => out.push(c),
+            _ => out.push(' '),
+        }
+    }
+    out
+}
+
+/// Writes a one-page invisible-text PDF (`3 Tr`) sized from `width_px x height_px` at `dpi`,
+/// matching the format expected by [`add_text_layers`].
+pub fn write_invisible_text_page(
+    width_px: u32,
+    height_px: u32,
+    dpi: u32,
+    words: &[application::ports::OcrWord],
+    dest: &std::path::Path,
+) -> Result<(), AppError> {
+    let scale = 72.0_f32 / (dpi.max(1) as f32);
+    let w_pt = (width_px.max(1) as f32) * scale;
+    let h_pt = (height_px.max(1) as f32) * scale;
+
+    let mut content = String::new();
+    for w in words {
+        let escaped = escape_pdf_literal(w.text.trim());
+        if escaped.is_empty() {
+            continue;
+        }
+        let x_pt = (w.left * scale).clamp(0.0, w_pt);
+        let y_pt = (h_pt - ((w.top + w.height) * scale)).clamp(0.0, h_pt);
+        let font_size = (w.height * scale).clamp(4.0, 144.0);
+        use std::fmt::Write;
+        let _ = writeln!(
+            content,
+            "BT 3 Tr /F1 {font_size:.2} Tf 1 0 0 1 {x_pt:.2} {y_pt:.2} Tm ({escaped}) Tj ET"
+        );
+    }
+
+    let mut doc = Document::with_version("1.5");
+    let pages = doc.new_object_id();
+    let font = doc.add_object(dictionary! {
+        "Type" => "Font",
+        "Subtype" => "Type1",
+        "BaseFont" => "Helvetica",
+    });
+    let stream = doc.add_object(Stream::new(dictionary! {}, content.into_bytes()));
+    let page = doc.add_object(dictionary! {
+        "Type" => "Page",
+        "Parent" => pages,
+        "MediaBox" => vec![0.into(), 0.into(), w_pt.into(), h_pt.into()],
+        "Resources" => dictionary! { "Font" => dictionary! { "F1" => font } },
+        "Contents" => stream,
+    });
+    doc.objects.insert(
+        pages,
+        Object::Dictionary(
+            dictionary! { "Type" => "Pages", "Kids" => vec![page.into()], "Count" => 1 },
+        ),
+    );
+    let catalog = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages });
+    doc.trailer.set("Root", catalog);
+    doc.save(dest)
+        .map_err(|e| AppError::from_io("write the OCR text layer", &e))?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

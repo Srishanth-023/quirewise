@@ -27,6 +27,24 @@ use std::path::{Path, PathBuf};
 /// Largest image accepted, in pixels, to bound memory (a 100 megapixel RGBA image is 400 MB).
 const MAX_PIXELS: u64 = 100_000_000;
 
+/// Encodes an RGBA `RenderedImage` into an opaque RGB PNG buffer suitable for OCR recognizers.
+pub fn encode_rgb_png(image: &application::ports::RenderedImage) -> Result<Vec<u8>, AppError> {
+    use image::codecs::png::PngEncoder;
+    use image::{ExtendedColorType, ImageEncoder};
+    let mut rgb = Vec::with_capacity(image.rgba.len() / 4 * 3);
+    for px in image.rgba.as_chunks::<4>().0 {
+        let a = u16::from(px[3]);
+        for c in &px[..3] {
+            rgb.push(((u16::from(*c) * a + 255 * (255 - a)) / 255) as u8);
+        }
+    }
+    let mut out = Vec::new();
+    PngEncoder::new(&mut out)
+        .write_image(&rgb, image.width, image.height, ExtendedColorType::Rgb8)
+        .map_err(|_| AppError::internal("encoding page image for OCR"))?;
+    Ok(out)
+}
+
 /// [`ImageConverter`] using the `image` crate.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct RasterConverter;

@@ -63,5 +63,17 @@ Get-ChildItem $qpdfBin -File |
     Where-Object { $_.Name -notin 'fix-qdf.exe', 'zlib-flate.exe' } |
     Copy-Item -Destination "$stage/native/qpdf/"
 
+$tesseractDir = Join-Path $root "vendor/tesseract/$arch"
+if (Test-Path -LiteralPath (Join-Path $tesseractDir 'tesseract.exe') -PathType Leaf) {
+    $null = New-Item -ItemType Directory -Force "$stage/native/tesseract"
+    Get-ChildItem -LiteralPath $tesseractDir -File |
+        Where-Object { $_.Name -ne 'libcurl.dll' } |
+        Copy-Item -Destination "$stage/native/tesseract/"
+    $tessdataSrc = Join-Path $tesseractDir 'tessdata'
+    if (Test-Path -LiteralPath $tessdataSrc -PathType Container) {
+        Copy-Item -LiteralPath $tessdataSrc -Destination "$stage/native/tesseract/tessdata" -Recurse
+    }
+}
+
 $bytes = (Get-ChildItem $stage -Recurse -File | Measure-Object Length -Sum).Sum
 Write-Host ("Staged {0:N1} MB for {1} in {2}" -f ($bytes / 1MB), $Target, $stage)

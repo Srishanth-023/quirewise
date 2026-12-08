@@ -85,6 +85,7 @@ pub fn build_mobile_worker_services(
     deps.signer = Arc::clone(&cms) as _;
     deps.signatures = Arc::clone(&cms) as _;
     deps.normalizer = Arc::new(LopdfPdfa);
+    deps.ocr = Arc::new(crate::ocr_android::AndroidOcrEngine);
     deps.web = Arc::new(AndroidWebClient::offline());
     deps.verifier = verifier;
 
