@@ -54,8 +54,8 @@ pub(crate) mod imp {
         CERT_KEY_SPEC, CERT_NCRYPT_KEY_SPEC, CRYPT_ACQUIRE_PREFER_NCRYPT_KEY_FLAG, CertCloseStore,
         CertDuplicateCertificateContext, CertEnumCertificatesInStore, CertFreeCertificateContext,
         CertGetCertificateContextProperty, CertOpenSystemStoreW, CryptAcquireCertificatePrivateKey,
-        HCERTSTORE, HCRYPTPROV_OR_NCRYPT_KEY_HANDLE, NCRYPT_FLAGS, NCRYPT_KEY_HANDLE,
-        NCryptFreeObject, NCryptSignHash,
+        CryptReleaseContext, HCERTSTORE, HCRYPTPROV_OR_NCRYPT_KEY_HANDLE, NCRYPT_FLAGS,
+        NCRYPT_KEY_HANDLE, NCryptFreeObject, NCryptSignHash,
     };
     use windows::core::{BOOL, PCWSTR, w};
 
@@ -271,15 +271,22 @@ pub(crate) mod imp {
                 e.code().0
             ))
         })?;
-        let key = CngKey {
+        let mut key = CngKey {
             handle: NCRYPT_KEY_HANDLE(handle.0),
             free: free.as_bool(),
             kind,
             spki,
         };
         if spec != CERT_NCRYPT_KEY_SPEC {
-            // An older provider (CryptoAPI): its handle is not a CNG key.
+            // An older provider (CryptoAPI): its handle is an HCRYPTPROV, not a CNG key, so it is
+            // released with CryptReleaseContext and `CngKey::drop` must not free it as CNG.
+            key.free = false;
             drop(key);
+            if free.as_bool() {
+                // SAFETY: Windows handed this provider handle to us to release, and it is
+                // released once, here.
+                let _ = unsafe { CryptReleaseContext(handle.0, 0) };
+            }
             return Err(failed(
                 "use a key of an older provider. Export the certificate to a PFX file, or renew it with a modern provider",
             ));

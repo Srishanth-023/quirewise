@@ -42,8 +42,10 @@ fn take(out: CRYPT_INTEGER_BLOB) -> Vec<u8> {
     }
     // SAFETY: Windows returned `cbData` bytes at `pbData`, which stay valid until `LocalFree`.
     let bytes = unsafe { std::slice::from_raw_parts(out.pbData, out.cbData as usize) }.to_vec();
-    // SAFETY: the buffer was allocated by Windows for this call and is freed once.
+    // SAFETY: the buffer was allocated by Windows for this call, is `cbData` bytes long, and is
+    // freed once. It is wiped first because it may hold a decrypted secret.
     unsafe {
+        std::ptr::write_bytes(out.pbData, 0, out.cbData as usize);
         let _ = LocalFree(Some(HLOCAL(out.pbData.cast())));
     }
     bytes
