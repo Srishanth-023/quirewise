@@ -33,16 +33,19 @@ android {
         targetSdk = 36
         versionCode = flutter.versionCode
         versionName = flutter.versionName
-
-        ndk {
-            abiFilters += listOf("arm64-v8a", "x86_64")
-        }
     }
 
     packaging {
         jniLibs {
             useLegacyPackaging = false
             excludes += listOf("**/armeabi-v7a/**", "**/x86/**")
+            // Follow --target-platform (Flutter passes it as a property) so an arm64 build does not
+            // carry x86_64 copies of the bridge, PDFium and ML Kit libraries.
+            val requested = (project.findProperty("target-platform") as String?).orEmpty()
+            if (requested.isNotEmpty()) {
+                if (!requested.contains("android-x64")) excludes += "**/x86_64/**"
+                if (!requested.contains("android-arm64")) excludes += "**/arm64-v8a/**"
+            }
         }
     }
 

@@ -31,6 +31,14 @@ $jniLibs = Join-Path $root 'apps/mobile/android/app/src/main/jniLibs'
 $pdfiumScript = Join-Path $PSScriptRoot 'fetch-pdfium.ps1'
 & $pdfiumScript
 
+# Size over speed for the phone library: the desktop profile in Cargo.toml is left as it is.
+# panic stays "unwind" because the job queue and the bridge catch panics.
+if (-not $DebugBuild) {
+    $env:CARGO_PROFILE_RELEASE_OPT_LEVEL = 's'
+    $env:CARGO_PROFILE_RELEASE_LTO = 'fat'
+    $env:CARGO_PROFILE_RELEASE_CODEGEN_UNITS = '1'
+}
+
 $prevRustFlags = $env:RUSTFLAGS
 $env:RUSTFLAGS = (($prevRustFlags, '-C link-arg=-Wl,-z,max-page-size=16384') | Where-Object { $_ }) -join ' '
 
