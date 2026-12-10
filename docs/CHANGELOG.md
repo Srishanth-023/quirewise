@@ -4,6 +4,15 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Security and release hygiene (2026-12-10)
+
+- Android release builds no longer fall back to the debug key: packaging fails without `key.properties`, unless an internal build asks for it (`-AllowDebugSigning` or `QUIREWISE_ALLOW_DEBUG_SIGNING=1`).
+- OCR confidence is now optional. Android (ML Kit) reports none, so it is unknown instead of a made-up 95.
+- GitHub Actions are pinned to commit SHAs, with a check (`scripts/checks/check-action-pins.ps1`) in CI.
+- Dependencies: updated `cookie`, `ctutils`, `serde_json`, `url` and yanked crates to patched versions. `cargo deny` passes; the two remaining advisory exceptions (`rsa`, `crypto-bigint`) are reasoned in `deny.toml`, and the audit workflow passes the same two to `cargo audit`.
+- DPAPI output buffers are wiped before they are freed, and a legacy CryptoAPI signing key is released with the right call.
+- Docs: unsafe-code inventory (`docs/audit/UNSAFE_CODE_INVENTORY.md`), production progress tracker, corrected Android OCR and network statements.
+
 ### Added
 
 - Phase 13, part 2: Explorer menu, portable mode, installer wiring, i18n and accessibility checks, speed budgets. Settings, Explorer menu adds a Quirewise submenu (up to five tools you choose) and "Open with Quirewise" to the right-click menu of PDF files for the current user only, and removes it again; a second start hands its files to the open window (single instance), and `quirewise.exe --tool <id> -- files` is the command line of an entry. The installer now carries the worker and the PDF engines (`scripts/package/stage-installer.ps1`, `tauri.bundle.conf.json`), removes the Explorer menu when uninstalled, and `scripts/package/make-portable.ps1` builds the portable zip. Layouts use logical CSS properties (a lint rule keeps it so) and numbers follow the language. Axe runs on the Recipes screen too, and `crates/worker/tests/perf.rs` measures the merge and first-thumbnail budgets. Adds `domain::explorer`, `infrastructure::explorer` (reg.exe writer), ADR-0012 and `docs/guides/installation.md`.
