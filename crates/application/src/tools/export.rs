@@ -958,7 +958,7 @@ mod tests {
             width: 20.0 * text.len() as f32,
             height,
             line,
-            confidence: 90.0,
+            confidence: Some(90.0),
         }
     }
 

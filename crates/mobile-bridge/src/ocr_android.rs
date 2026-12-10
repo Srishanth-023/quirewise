@@ -130,7 +130,8 @@ impl OcrEngine for AndroidOcrEngine {
                 width: w.w,
                 height: w.h,
                 line: i as u32,
-                confidence: 95.0,
+                // ML Kit reports no usable per-word confidence here; leave it unknown.
+                confidence: None,
             })
             .collect())
     }
@@ -211,5 +212,34 @@ mod tests {
         assert!(layer_pdf.is_file());
         let bytes = std::fs::read(&layer_pdf).unwrap();
         assert!(bytes.starts_with(b"%PDF-"));
+    }
+
+    #[test]
+    fn regression_android_ocr_does_not_invent_confidence() {
+        let _guard = install_ocr_host(Arc::new(|_| {
+            Ok(serde_json::json!({
+                "ok": true,
+                "text": "Total",
+                "words": [{ "text": "Total", "x": 1.0, "y": 2.0, "w": 30.0, "h": 10.0 }]
+            })
+            .to_string())
+        }));
+        let img = RenderedImage {
+            width: 50,
+            height: 50,
+            rgba: vec![255; 50 * 50 * 4],
+        };
+        let dir = tempdir().unwrap();
+        let words = AndroidOcrEngine
+            .words(
+                &img,
+                &["eng".into()],
+                Dpi::new(150).unwrap(),
+                dir.path(),
+                &CancellationToken::new(),
+            )
+            .unwrap();
+        assert_eq!(words.len(), 1);
+        assert_eq!(words[0].confidence, None);
     }
 }

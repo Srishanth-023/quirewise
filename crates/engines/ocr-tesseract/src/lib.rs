@@ -389,7 +389,7 @@ fn parse_tsv(tsv: &str) -> Vec<OcrWord> {
             width,
             height,
             line: u32::try_from(line).unwrap_or(u32::MAX),
-            confidence,
+            confidence: Some(confidence),
         });
     }
     words
@@ -533,7 +533,10 @@ mod tests {
         assert_eq!(texts, ["Hello", "there world", "Next"]);
         assert_eq!(words[0].line, words[1].line);
         assert_ne!(words[1].line, words[2].line);
-        assert!((words[0].width - 90.0).abs() < 0.01 && (words[0].confidence - 96.5).abs() < 0.01);
+        assert!(
+            (words[0].width - 90.0).abs() < 0.01
+                && words[0].confidence.is_some_and(|c| (c - 96.5).abs() < 0.01)
+        );
     }
 
     #[test]

@@ -969,8 +969,9 @@ pub struct OcrWord {
     pub height: f32,
     /// Which line of the page the word is on; words with the same number share a line.
     pub line: u32,
-    /// How sure the recognizer is, 0 to 100.
-    pub confidence: f32,
+    /// How sure the recognizer is, 0 to 100, or `None` when the recognizer does not report a
+    /// measured value. Unknown is never turned into a number.
+    pub confidence: Option<f32>,
 }
 
 /// Optical character recognition.
