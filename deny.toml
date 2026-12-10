@@ -12,6 +12,14 @@ ignore = [
   # `rsa` timing differences (Marvin attack): no fixed release. Quirewise only signs and
   # verifies locally and never decrypts for a remote party, so nobody can time it.
   { id = "RUSTSEC-2023-0071", reason = "rsa is used for local signing and checking only" },
+  # Reviewed 2026-12-10. Timing variability in crypto-bigint 0.5.5 reaches us through
+  # elliptic-curve 0.13 / p256 / p384 (software ECDSA signing from a PFX file) and rsa. The fix
+  # (>=0.7.6) needs the RustCrypto 0.14 generation, which is not released as stable. A remote party
+  # cannot time a local, user-initiated signing operation. Revisit when elliptic-curve 0.14 ships.
+  { id = "RUSTSEC-2026-0387", reason = "local signing only; fix needs unreleased RustCrypto 0.14" },
+  # ttf-parser 0.25.1 is the last release; lopdf-ops uses it to measure fonts for redaction.
+  # No known vulnerability, only unmaintained. Planned replacement: read-fonts / skrifa.
+  { id = "RUSTSEC-2026-0192", reason = "unmaintained, no vulnerability; replace with read-fonts" },
 ]
 
 [licenses]
@@ -34,6 +42,8 @@ allow = [
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"
+# Workspace-internal path dependencies carry no version; only registry wildcards are a risk.
+allow-wildcard-paths = true
 # AGPL engines are never linked into the core (docs/project/MASTER_PROMPT.md section 2).
 deny = [
   { name = "mupdf" },
