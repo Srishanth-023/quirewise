@@ -239,8 +239,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       leading: Icon(Icons.memory_outlined, color: c.accent),
                       title: const Text('Local Engines Status'),
                       subtitle: Text(
-                        'Ready: PDFium, lopdf, Raster, Export, CMS, WebView HTML-to-PDF  |  '
-                        'On-demand: OCR (tessdata), Local AI (GGUF)  |  '
+                        'Ready: PDFium, lopdf, Raster, Export, CMS, WebView HTML-to-PDF, OCR (English and other Latin scripts)  |  '
+                        'On-demand: Local AI (GGUF)  |  '
                         'Desktop-only: Office COM, LibreOffice, qpdf, veraPDF',
                         style: theme.textTheme.bodySmall?.copyWith(color: c.textMuted),
                       ),

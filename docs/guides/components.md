@@ -16,6 +16,8 @@ installs these on demand, with the person's consent, and checks every download b
 | `model-<id>` | The same | One model file from the catalog (`domain::tools::ai::MODELS`): a folder with the `.gguf` file named in the catalog. Ids: `smollm2-360m-instruct`, `qwen2.5-1.5b-instruct` (default), `qwen2.5-7b-instruct`, all Apache-2.0. The Components screen shows the license and asks before it downloads. `scripts/fetch/fetch-llama.ps1 -Model <id>` gets one for development into `vendor\models\<id>` |
 | `tessdata-<code>` | The same | One language, a `<code>.traineddata` file (tessdata_fast); `chi_sim` is `tessdata-chi-sim`. `scripts/fetch/fetch-tessdata.ps1` gets them for development |
 
+The installer already carries Tesseract and English (`native\tesseract`), so OCR works at once; the `tesseract` and `tessdata-<code>` components only add other languages. The arm64 installer carries the x64 build of Tesseract, which Windows on Arm runs through emulation, until a native arm64 build exists. On Android, OCR uses the on-device ML Kit recognizer built into the app (Latin scripts), with nothing to download.
+
 Ollama is not a component: it is a program the person already runs, used only on this computer and only after they agree (ADR-0010).
 
 Every OCR run builds a private data folder with links to the language files it needs, so languages from different components can be combined; the folder and its links are removed afterwards. In a development tree the program is found in `vendor\tesseract\<arch>` and the languages in its `tessdata` folder.

@@ -40,7 +40,7 @@ pub(super) fn check_ready(deps: &ToolDeps, languages: &[String]) -> Result<(), A
     if !deps.ocr.is_available() {
         return Err(AppError::new(
             ErrorCode::ComponentMissing,
-            "Text recognition is not installed. Open Settings, then Components, to install Tesseract and a language.",
+            "Text recognition is missing from this installation. Reinstall Quirewise, or open Settings, then Components, to install Tesseract and a language.",
         ));
     }
     let installed = deps.ocr.languages()?;

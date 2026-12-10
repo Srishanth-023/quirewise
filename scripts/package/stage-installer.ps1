@@ -63,16 +63,31 @@ Get-ChildItem $qpdfBin -File |
     Where-Object { $_.Name -notin 'fix-qdf.exe', 'zlib-flate.exe' } |
     Copy-Item -Destination "$stage/native/qpdf/"
 
+# OCR ships inside the installer: a release without it would send people to download it by hand.
+# Tesseract runs as a separate program, so when no native arm64 build exists the x64 build is
+# used; Windows on Arm runs it through its x64 emulation (slower, same results).
 $tesseractDir = Join-Path $root "vendor/tesseract/$arch"
-if (Test-Path -LiteralPath (Join-Path $tesseractDir 'tesseract.exe') -PathType Leaf) {
-    $null = New-Item -ItemType Directory -Force "$stage/native/tesseract"
-    Get-ChildItem -LiteralPath $tesseractDir -File |
-        Where-Object { $_.Name -ne 'libcurl.dll' } |
-        Copy-Item -Destination "$stage/native/tesseract/"
-    $tessdataSrc = Join-Path $tesseractDir 'tessdata'
-    if (Test-Path -LiteralPath $tessdataSrc -PathType Container) {
-        Copy-Item -LiteralPath $tessdataSrc -Destination "$stage/native/tesseract/tessdata" -Recurse
+if (-not (Test-Path -LiteralPath (Join-Path $tesseractDir 'tesseract.exe') -PathType Leaf)) {
+    $x64Dir = Join-Path $root 'vendor/tesseract/x64'
+    if ($arch -eq 'arm64' -and (Test-Path -LiteralPath (Join-Path $x64Dir 'tesseract.exe') -PathType Leaf)) {
+        Write-Warning 'No native arm64 Tesseract: staging the x64 build, which runs under emulation.'
+        $tesseractDir = $x64Dir
+    } else {
+        throw "Tesseract is missing for $arch. Run scripts/fetch/build-tesseract.ps1 and scripts/fetch/fetch-tessdata.ps1."
     }
+}
+$tessdataSrc = Join-Path $tesseractDir 'tessdata'
+if (-not (Test-Path -LiteralPath (Join-Path $tessdataSrc 'eng.traineddata') -PathType Leaf)) {
+    throw "English language data is missing in $tessdataSrc. Run scripts/fetch/fetch-tessdata.ps1."
+}
+$null = New-Item -ItemType Directory -Force "$stage/native/tesseract"
+# Every library stays: tesseract.exe imports libcurl.dll, and without it the program does not start.
+Get-ChildItem -LiteralPath $tesseractDir -File | Copy-Item -Destination "$stage/native/tesseract/"
+Copy-Item -LiteralPath $tessdataSrc -Destination "$stage/native/tesseract/tessdata" -Recurse
+# Starts the staged program, so a missing library fails the build instead of the person's first scan.
+$listing = & "$stage/native/tesseract/tesseract.exe" --list-langs 2>&1 | Out-String
+if ($LASTEXITCODE -ne 0 -or $listing -notmatch '(?m)^eng\s*$') {
+    throw "The staged Tesseract does not start or does not list English (exit $LASTEXITCODE): $listing"
 }
 
 $bytes = (Get-ChildItem $stage -Recurse -File | Measure-Object Length -Sum).Sum
