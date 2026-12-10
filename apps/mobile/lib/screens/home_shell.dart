@@ -33,7 +33,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     NavigationDestination(
       icon: Icon(Icons.folder_outlined),
       selectedIcon: Icon(Icons.folder),
-      label: 'Documents',
+      label: 'Files',
     ),
     NavigationDestination(
       icon: Icon(Icons.work_history_outlined),

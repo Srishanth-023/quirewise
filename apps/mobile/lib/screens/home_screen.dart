@@ -1,25 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../models/mobile_models.dart';
 import '../state/app_providers.dart';
 import '../theme/ink_paper_theme.dart';
 
+/// One choice inside a verb that covers several tools.
+class _ToolChoice {
+  const _ToolChoice(this.label, this.hint, this.toolId);
+  final String label;
+  final String hint;
+  final String toolId;
+}
+
+/// Home: start from what the person wants to do, then pick the tool.
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key, required this.onNavigateTab});
 
   final ValueChanged<int> onNavigateTab;
-
-  static const _quickToolIds = [
-    'merge',
-    'split-ranges',
-    'rotate',
-    'compress',
-    'protect',
-    'unlock',
-    'extract-pages',
-    'remove-pages',
-  ];
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -28,347 +25,350 @@ class HomeScreen extends ConsumerWidget {
     final c = context.inkColors;
     final theme = Theme.of(context);
 
-    final quickTools = <ToolEntry>[
-      for (final id in _quickToolIds)
-        for (final t in state.tools)
-          if (t.id == id) t,
+    final resumePath =
+        state.selectedDoc?.path ??
+        (state.recentFiles.isNotEmpty ? state.recentFiles.first.path : null);
+    final resumeName =
+        state.selectedDoc?.name ??
+        (state.recentFiles.isNotEmpty ? state.recentFiles.first.name : null);
+    final suggestions =
+        state.selectedDoc?.report?.suggestions ?? const <String>[];
+
+    Future<void> combine() async {
+      var count = state.workspaceDocs.length;
+      if (count < 2) {
+        final picked = await controller.pickAndAddDocuments();
+        count += picked.length;
+      }
+      if (context.mounted) context.push('/tool/merge');
+    }
+
+    Future<void> scan() async {
+      final messenger = ScaffoldMessenger.of(context);
+      try {
+        final scan = await controller.capturePhotoAndAdd();
+        if (scan != null && context.mounted) context.push('/tool/scan-to-pdf');
+      } catch (e) {
+        messenger.showSnackBar(
+          SnackBar(content: Text('Could not open the camera. $e')),
+        );
+      }
+    }
+
+    final verbs = <_Verb>[
+      _Verb(
+        'Combine PDFs',
+        'Merge files into one document',
+        Icons.call_merge,
+        combine,
+      ),
+      _Verb(
+        'Make a file smaller',
+        'Compress for email or upload',
+        Icons.compress,
+        () => context.push('/tool/compress'),
+      ),
+      _Verb(
+        'Split or pick pages',
+        'Extract, remove or cut by range',
+        Icons.call_split,
+        () => _choose(context, 'Split or pick pages', const [
+          _ToolChoice(
+            'Split by range',
+            'Cut at the pages you choose',
+            'split-ranges',
+          ),
+          _ToolChoice(
+            'Extract pages',
+            'Save selected pages as a new file',
+            'extract-pages',
+          ),
+          _ToolChoice(
+            'Remove pages',
+            'Delete pages, keep the original',
+            'remove-pages',
+          ),
+        ]),
+      ),
+      _Verb(
+        'Lock or unlock',
+        'Add or remove a password',
+        Icons.lock_outline,
+        () => _choose(context, 'Lock or unlock', const [
+          _ToolChoice('Protect', 'Lock with a password', 'protect'),
+          _ToolChoice('Unlock', 'Remove a password you know', 'unlock'),
+        ]),
+      ),
+      _Verb(
+        'Scan paper',
+        'Camera to PDF',
+        Icons.document_scanner_outlined,
+        scan,
+      ),
+      _Verb(
+        'Rotate pages',
+        'Turn pages 90, 180 or 270 degrees',
+        Icons.rotate_right,
+        () => context.push('/tool/rotate'),
+      ),
+      _Verb(
+        'All ${state.tools.length} tools',
+        'Browse everything, including convert',
+        Icons.apps_outlined,
+        () => onNavigateTab(1),
+      ),
     ];
 
-    return CustomScrollView(
-      slivers: [
-        SliverAppBar(
-          floating: true,
-          title: Row(
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 12, 0),
+          child: Row(
             children: [
-              Container(
-                width: 26,
-                height: 26,
-                decoration: BoxDecoration(
-                  color: c.accentSurface,
-                  borderRadius: BorderRadius.circular(4),
-                  border: Border.all(color: c.accent, width: 1),
-                ),
-                child: Icon(Icons.menu_book_outlined, size: 16, color: c.accent),
-              ),
-              const SizedBox(width: 10),
-              const Flexible(
+              Expanded(
                 child: Text(
                   'Quirewise',
                   overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
+              ),
+              TextButton(
+                onPressed: () async {
+                  final picked = await controller.pickAndAddDocuments();
+                  if (picked.isNotEmpty && context.mounted) {
+                    context.push(
+                      '/viewer?path=${Uri.encodeComponent(picked.first.path)}',
+                    );
+                  }
+                },
+                child: const Text('Open PDF'),
               ),
             ],
           ),
-          actions: [
-            Flexible(
-              child: Container(
-                margin: const EdgeInsets.only(right: 12),
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  color: c.accentSurface,
-                  borderRadius: BorderRadius.circular(4),
-                  border: Border.all(color: c.border, width: 1),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.shield_outlined, size: 14, color: c.accent),
-                    const SizedBox(width: 5),
-                    Flexible(
-                      child: Text(
-                        'Offline Sandbox',
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: c.accent,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
         ),
-        SliverPadding(
-          padding: const EdgeInsets.all(16),
-          sliver: SliverList.list(
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
             children: [
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'PRIVATE PDF WORKSPACE',
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: c.accent,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 1.0,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'Open, inspect, and transform PDFs locally',
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Every parse and PDF write executes inside an isolated Android process '
-                        'with zero telemetry and non-destructive output staging.',
-                        style: theme.textTheme.bodyMedium?.copyWith(color: c.textMuted),
-                      ),
-                      const SizedBox(height: 16),
-                      Wrap(
-                        spacing: 10,
-                        runSpacing: 10,
-                        children: [
-                          FilledButton.icon(
-                            onPressed: () async {
-                              final picked = await controller.pickAndAddDocuments();
-                              if (picked.isNotEmpty && context.mounted) {
-                                context.push(
-                                  '/viewer?path=${Uri.encodeComponent(picked.first.path)}',
-                                );
-                              }
-                            },
-                            icon: const Icon(Icons.file_open_outlined, size: 18),
-                            label: const Text('Open PDF'),
-                          ),
-                          OutlinedButton.icon(
-                            onPressed: () async {
-                              final picked = await controller.pickAndAddDocuments();
-                              if (picked.length > 1 && context.mounted) {
-                                context.push('/tool/merge');
-                              } else if (picked.length == 1 && context.mounted) {
-                                onNavigateTab(2);
-                              }
-                            },
-                            icon: const Icon(Icons.add_to_photos_outlined, size: 18),
-                            label: const Text('Queue Multiple'),
-                          ),
-                          OutlinedButton.icon(
-                            onPressed: () async {
-                              final messenger = ScaffoldMessenger.of(context);
-                              try {
-                                final scan = await controller.capturePhotoAndAdd();
-                                if (scan != null && context.mounted) {
-                                  context.push('/tool/scan-to-pdf');
-                                }
-                              } catch (e) {
-                                messenger.showSnackBar(
-                                  SnackBar(content: Text(e.toString())),
-                                );
-                              }
-                            },
-                            icon: const Icon(Icons.document_scanner_outlined, size: 18),
-                            label: const Text('Scan'),
-                          ),
-                          OutlinedButton.icon(
-                            onPressed: () => context.push('/recipes'),
-                            icon: const Icon(Icons.playlist_play, size: 18),
-                            label: const Text('Recipes'),
-                          ),
-                        ],
-                      ),
-                    ],
+              Semantics(
+                header: true,
+                child: Text(
+                  'What do you\nwant to do?',
+                  style: theme.textTheme.displaySmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    height: 1.05,
+                    letterSpacing: -1,
                   ),
                 ),
-              ),
-              if (state.workspaceDocs.isNotEmpty) ...[
-                const SizedBox(height: 20),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text('Active Workspace', style: theme.textTheme.titleMedium),
-                    TextButton(
-                      onPressed: () => onNavigateTab(2),
-                      child: Text('Manage (${state.workspaceDocs.length})'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                ...state.workspaceDocs.take(3).map(
-                      (doc) => Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: _WorkspaceDocCard(doc: doc),
-                      ),
-                    ),
-                if (state.selectedDoc?.report?.suggestions.isNotEmpty ?? false) ...[
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    children: state.selectedDoc!.report!.suggestions.map((toolId) {
-                      return ActionChip(
-                        avatar: Icon(Icons.auto_fix_high, size: 16, color: c.accent),
-                        label: Text('Suggested: $toolId'),
-                        onPressed: () => context.push('/tool/$toolId'),
-                      );
-                    }).toList(),
-                  ),
-                ],
-              ],
-              const SizedBox(height: 20),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text('Quick Tools', style: theme.textTheme.titleMedium),
-                  TextButton(
-                    onPressed: () => onNavigateTab(1),
-                    child: Text('All ${state.tools.length} Tools'),
-                  ),
-                ],
               ),
               const SizedBox(height: 8),
-              GridView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                  maxCrossAxisExtent: 190,
-                  mainAxisSpacing: 10,
-                  crossAxisSpacing: 10,
-                  childAspectRatio: 1.55,
-                ),
-                itemCount: quickTools.length,
-                itemBuilder: (context, index) {
-                  final tool = quickTools[index];
-                  return InkWell(
-                    borderRadius: BorderRadius.circular(InkPaperTheme.cardRadius),
-                    onTap: () => context.push('/tool/${tool.id}'),
-                    child: Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: c.surface,
-                        borderRadius: BorderRadius.circular(InkPaperTheme.cardRadius),
-                        border: Border.all(color: c.border, width: 1),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Icon(
-                            _iconForTool(tool.id),
-                            color: c.accent,
-                            size: 20,
-                          ),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                tool.displayName,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.titleSmall?.copyWith(
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              Text(
-                                tool.groupDisplayName,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: c.textMuted,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                },
+              Text(
+                'Works offline. Files stay on this phone.',
+                style: theme.textTheme.bodyMedium?.copyWith(color: c.success),
               ),
-              if (state.recentFiles.isNotEmpty) ...[
-                const SizedBox(height: 22),
-                Text('Recent Files', style: theme.textTheme.titleMedium),
-                const SizedBox(height: 8),
-                ...state.recentFiles.take(5).map((entry) {
-                  return Card(
-                    margin: const EdgeInsets.only(bottom: 8),
-                    child: ListTile(
-                      leading: Icon(Icons.description_outlined, color: c.textMuted),
-                      title: Text(
-                        entry.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => context.push(
-                        '/viewer?path=${Uri.encodeComponent(entry.path)}',
-                      ),
-                    ),
-                  );
-                }),
-              ],
+              const SizedBox(height: 16),
+              for (final v in verbs) _VerbRow(verb: v),
+              Divider(color: c.border),
+              TextButton(
+                onPressed: () => context.push('/recipes'),
+                style: TextButton.styleFrom(
+                  alignment: Alignment.centerLeft,
+                  minimumSize: const Size.fromHeight(48),
+                ),
+                child: const Text('Run a saved recipe'),
+              ),
             ],
           ),
         ),
+        if (suggestions.isNotEmpty)
+          SizedBox(
+            height: 52,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              children: [
+                for (final id in suggestions)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8, bottom: 8),
+                    child: OutlinedButton(
+                      onPressed: () => context.push('/tool/$id'),
+                      child: Text(_label(state, id)),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        if (resumePath != null && resumeName != null)
+          _ResumeBar(
+            name: resumeName,
+            onResume: () =>
+                context.push('/viewer?path=${Uri.encodeComponent(resumePath)}'),
+          ),
       ],
+    );
+  }
+
+  static String _label(AppState state, String id) {
+    for (final t in state.tools) {
+      if (t.id == id) return t.displayName;
+    }
+    return id;
+  }
+
+  static Future<void> _choose(
+    BuildContext context,
+    String title,
+    List<_ToolChoice> choices,
+  ) {
+    return showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) {
+        final theme = Theme.of(sheetContext);
+        final c = sheetContext.inkColors;
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: theme.textTheme.titleLarge),
+                const SizedBox(height: 8),
+                for (final ch in choices)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    minTileHeight: 64,
+                    title: Text(ch.label, style: theme.textTheme.titleMedium),
+                    subtitle: Text(
+                      ch.hint,
+                      style: TextStyle(color: c.textMuted),
+                    ),
+                    onTap: () {
+                      Navigator.of(sheetContext).pop();
+                      context.push('/tool/${ch.toolId}');
+                    },
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }
 
-class _WorkspaceDocCard extends StatelessWidget {
-  const _WorkspaceDocCard({required this.doc});
+class _Verb {
+  const _Verb(this.title, this.subtitle, this.icon, this.onTap);
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final VoidCallback onTap;
+}
 
-  final PickedDocument doc;
+class _VerbRow extends StatelessWidget {
+  const _VerbRow({required this.verb});
+
+  final _Verb verb;
 
   @override
   Widget build(BuildContext context) {
     final c = context.inkColors;
     final theme = Theme.of(context);
-    final subtitleParts = <String>[formatBytesCompact(doc.sizeBytes)];
-    final r = doc.report;
-    if (r != null) {
-      subtitleParts.add('${r.pageCount} pages');
-      if (r.locked) subtitleParts.add('Locked');
-      if (r.pdfVersion != null) subtitleParts.add('PDF ${r.pdfVersion}');
-    }
-    return Card(
-      child: ListTile(
-        leading: Container(
-          width: 36,
-          height: 36,
-          decoration: BoxDecoration(
-            color: c.accentSurface,
-            borderRadius: BorderRadius.circular(4),
-          ),
-          child: Icon(
-            (r?.locked ?? false) ? Icons.lock_outline : Icons.picture_as_pdf_outlined,
-            color: c.accent,
-            size: 20,
-          ),
+    return InkWell(
+      onTap: verb.onTap,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 72),
+        decoration: BoxDecoration(
+          border: Border(top: BorderSide(color: c.border, width: 1)),
         ),
-        title: Text(doc.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-        subtitle: Text(
-          subtitleParts.join('  |  '),
-          style: theme.textTheme.bodySmall?.copyWith(color: c.textMuted),
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+        child: Row(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(4),
+                border: Border.all(color: c.controlBorder, width: 1),
+              ),
+              child: Icon(verb.icon, size: 22, color: c.accent),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    verb.title,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontSize: 19,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    verb.subtitle,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: c.textMuted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
-        trailing: IconButton(
-          tooltip: 'Open in Viewer',
-          icon: const Icon(Icons.visibility_outlined),
-          onPressed: () =>
-              context.push('/viewer?path=${Uri.encodeComponent(doc.path)}'),
-        ),
-        onTap: () =>
-            context.push('/viewer?path=${Uri.encodeComponent(doc.path)}'),
       ),
     );
   }
 }
 
-IconData _iconForTool(String id) {
-  return switch (id) {
-    'merge' => Icons.call_merge,
-    'split' => Icons.call_split,
-    'rotate' => Icons.rotate_right,
-    'compress' => Icons.compress,
-    'protect' => Icons.lock_outline,
-    'unlock' => Icons.lock_open_outlined,
-    'extract-pages' => Icons.content_copy_outlined,
-    'remove-pages' => Icons.delete_sweep_outlined,
-    _ => Icons.build_outlined,
-  };
+class _ResumeBar extends StatelessWidget {
+  const _ResumeBar({required this.name, required this.onResume});
+
+  final String name;
+  final VoidCallback onResume;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.inkColors;
+    final theme = Theme.of(context);
+    return Container(
+      margin: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+      padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+      decoration: BoxDecoration(
+        color: c.surface,
+        borderRadius: BorderRadius.circular(4),
+        border: Border.all(color: c.border, width: 1),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.description_outlined, color: c.textMuted),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleSmall,
+                ),
+                Text(
+                  'Pick up where you left off',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: c.textMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          FilledButton(onPressed: onResume, child: const Text('Resume')),
+        ],
+      ),
+    );
+  }
 }

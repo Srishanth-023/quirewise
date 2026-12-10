@@ -239,6 +239,15 @@ class InkPaperTheme {
       scaffoldBackgroundColor: c.bg,
       extensions: [c],
       textTheme: baseText.copyWith(
+        displaySmall: baseText.displaySmall?.copyWith(
+          fontSize: 38,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -1,
+        ),
+        titleLarge: baseText.titleLarge?.copyWith(
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.3,
+        ),
         headlineMedium: baseText.headlineMedium?.copyWith(
           fontWeight: FontWeight.w700,
           letterSpacing: -0.5,
@@ -272,12 +281,40 @@ class InkPaperTheme {
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: c.surface,
         elevation: 0,
-        indicatorColor: c.selection,
+        height: 64,
+        indicatorColor: Colors.transparent,
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         iconTheme: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
           return IconThemeData(color: selected ? c.accent : c.textMuted);
         }),
+        labelTextStyle: WidgetStateProperty.resolveWith((states) {
+          final selected = states.contains(WidgetState.selected);
+          return TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: selected ? c.text : c.textMuted,
+          );
+        }),
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: c.surface,
+        surfaceTintColor: Colors.transparent,
+        modalBackgroundColor: c.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(controlRadius)),
+          side: BorderSide(color: c.border, width: 1),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: c.accent,
+          minimumSize: const Size(48, 48),
+          textStyle: const TextStyle(fontWeight: FontWeight.w600),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(controlRadius),
+          ),
+        ),
       ),
       navigationRailTheme: NavigationRailThemeData(
         backgroundColor: c.surface,

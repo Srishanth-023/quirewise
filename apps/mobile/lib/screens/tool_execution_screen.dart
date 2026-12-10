@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../models/mobile_models.dart';
 import '../state/app_providers.dart';
 import '../theme/ink_paper_theme.dart';
+import 'compress_presets.dart';
 
 class ToolExecutionScreen extends ConsumerStatefulWidget {
   const ToolExecutionScreen({super.key, required this.toolId});
@@ -39,6 +40,8 @@ class _ToolExecutionScreenState extends ConsumerState<ToolExecutionScreen> {
       _options['pages'] = 'all';
     } else if (widget.toolId == 'extract-pages') {
       _options['one_file'] = true;
+    } else if (widget.toolId == 'compress') {
+      _options['preset'] = 'recommended';
     }
     Future.microtask(_refreshPreview);
   }
@@ -516,6 +519,24 @@ class _ToolExecutionScreenState extends ConsumerState<ToolExecutionScreen> {
           ],
           selected: {currentAngle},
           onSelectionChanged: (sel) => setState(() => _options['angle'] = sel.first),
+        ),
+      ];
+    }
+
+    if (id == 'compress') {
+      return [
+        CompressPresetPicker(
+          value: (_options['preset'] as String?) ?? 'recommended',
+          onChanged: (v) => setState(() => _options['preset'] = v),
+        ),
+        const SizedBox(height: 8),
+        ExpansionTile(
+          tilePadding: EdgeInsets.zero,
+          title: const Text('Advanced options'),
+          children: _schemaDrivenFields(
+            tool.optionsSchema,
+            skipKeys: const {'tool', 'preset'},
+          ),
         ),
       ];
     }

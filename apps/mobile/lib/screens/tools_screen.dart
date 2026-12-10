@@ -66,7 +66,8 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final wide = constraints.maxWidth >= 760;
-        final activeDetail = _selectedTool != null &&
+        final activeDetail =
+            _selectedTool != null &&
                 filtered.any((t) => t.id == _selectedTool!.id)
             ? _selectedTool!
             : (filtered.isNotEmpty ? filtered.first : null);
@@ -86,7 +87,7 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen> {
                       TextField(
                         decoration: InputDecoration(
                           hintText:
-                              'Search ${state.tools.length} tools (e.g. combine, shrink)...',
+                              'Search ${state.tools.length} tools, like combine or lock',
                           prefixIcon: const Icon(Icons.search, size: 20),
                           isDense: true,
                         ),
@@ -109,8 +110,9 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen> {
                           const SizedBox(width: 8),
                           Text(
                             '${filtered.length} shown',
-                            style: theme.textTheme.bodySmall
-                                ?.copyWith(color: c.textMuted),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: c.textMuted,
+                            ),
                           ),
                         ],
                       ),
@@ -122,9 +124,7 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen> {
             if (filtered.isEmpty)
               const SliverFillRemaining(
                 hasScrollBody: false,
-                child: Center(
-                  child: Text('No matching tools found.'),
-                ),
+                child: Center(child: Text('No matching tools found.')),
               )
             else
               SliverPadding(
@@ -139,16 +139,20 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            groupName.toUpperCase(),
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: c.accent,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 0.9,
+                          Semantics(
+                            header: true,
+                            child: Text(
+                              groupName,
+                              style: theme.textTheme.titleMedium,
                             ),
                           ),
-                          const SizedBox(height: 8),
-                          Card(
+                          const SizedBox(height: 4),
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              border: Border(
+                                bottom: BorderSide(color: c.border, width: 1),
+                              ),
+                            ),
                             child: Column(
                               children: [
                                 for (var i = 0; i < items.length; i++) ...[
@@ -156,8 +160,9 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen> {
                                     tool: items[i],
                                     selected:
                                         wide && activeDetail?.id == items[i].id,
-                                    isFavorite:
-                                        _favoriteIds.contains(items[i].id),
+                                    isFavorite: _favoriteIds.contains(
+                                      items[i].id,
+                                    ),
                                     onToggleFavorite: () => setState(() {
                                       if (!_favoriteIds.add(items[i].id)) {
                                         _favoriteIds.remove(items[i].id);
@@ -166,7 +171,8 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen> {
                                     onTap: () {
                                       if (wide) {
                                         setState(
-                                            () => _selectedTool = items[i]);
+                                          () => _selectedTool = items[i],
+                                        );
                                       } else {
                                         _handleToolTap(context, items[i]);
                                       }
@@ -196,7 +202,9 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen> {
             Expanded(
               flex: 4,
               child: activeDetail == null
-                  ? const Center(child: Text('Select a tool to inspect details.'))
+                  ? const Center(
+                      child: Text('Select a tool to inspect details.'),
+                    )
                   : _ToolDetailPane(
                       tool: activeDetail,
                       onOpen: () => _handleToolTap(context, activeDetail),
@@ -229,7 +237,9 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen> {
               Row(
                 children: [
                   Icon(
-                    isOnDemand ? Icons.extension_outlined : Icons.desktop_windows_outlined,
+                    isOnDemand
+                        ? Icons.extension_outlined
+                        : Icons.desktop_windows_outlined,
                     color: c.warning,
                   ),
                   const SizedBox(width: 10),
@@ -247,9 +257,9 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen> {
                     (isOnDemand
                         ? 'This capability requires an optional native or Android platform adapter.'
                         : 'This capability depends on external desktop software not available on Android.'),
-                style: Theme.of(sheetCtx).textTheme.bodyMedium?.copyWith(
-                      color: c.textMuted,
-                    ),
+                style: Theme.of(
+                  sheetCtx,
+                ).textTheme.bodyMedium?.copyWith(color: c.textMuted),
               ),
               const SizedBox(height: 16),
               Align(
@@ -298,7 +308,9 @@ class _ToolRow extends StatelessWidget {
       minVerticalPadding: 10,
       title: Text(tool.displayName),
       subtitle: Text(
-        tool.isMultiFile ? 'Combines multiple files' : 'Per-document operation',
+        tool.isMultiFile
+            ? 'Works on several files together'
+            : 'Works on one file at a time',
         style: theme.textTheme.bodySmall?.copyWith(color: c.textMuted),
       ),
       trailing: Row(
@@ -318,21 +330,23 @@ class _ToolRow extends StatelessWidget {
               ),
               onPressed: onToggleFavorite,
             ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(4),
-              border: Border.all(color: badgeColor.withValues(alpha: 0.4)),
-            ),
-            child: Text(
-              badgeText,
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: badgeColor,
-                fontWeight: FontWeight.w600,
+          if (!tool.isAvailable) ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(4),
+                border: Border.all(color: badgeColor.withValues(alpha: 0.4)),
+              ),
+              child: Text(
+                badgeText,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: badgeColor,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
-          ),
-          const SizedBox(width: 6),
+            const SizedBox(width: 6),
+          ],
           Icon(
             tool.isAvailable ? Icons.chevron_right : Icons.info_outline,
             color: c.textMuted,
@@ -360,16 +374,12 @@ class _ToolDetailPane extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            tool.groupDisplayName.toUpperCase(),
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: c.accent,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.9,
-            ),
-          ),
-          const SizedBox(height: 8),
           Text(tool.displayName, style: theme.textTheme.headlineSmall),
+          const SizedBox(height: 4),
+          Text(
+            tool.groupDisplayName,
+            style: theme.textTheme.bodyMedium?.copyWith(color: c.textMuted),
+          ),
           const SizedBox(height: 12),
           Text(
             tool.isMultiFile
@@ -383,7 +393,9 @@ class _ToolDetailPane extends StatelessWidget {
             icon: Icon(
               tool.isAvailable ? Icons.play_arrow_outlined : Icons.info_outline,
             ),
-            label: Text(tool.isAvailable ? 'Configure & Run' : 'View Availability'),
+            label: Text(
+              tool.isAvailable ? 'Configure & Run' : 'View Availability',
+            ),
           ),
         ],
       ),

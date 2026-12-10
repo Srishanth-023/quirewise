@@ -72,21 +72,33 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 28,
-                        height: 28,
-                        decoration: BoxDecoration(
-                          color: c.accentSurface,
-                          border: Border.all(color: c.accent, width: 1),
-                          borderRadius: BorderRadius.circular(4),
+                  Flexible(
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 28,
+                          height: 28,
+                          decoration: BoxDecoration(
+                            color: c.accentSurface,
+                            border: Border.all(color: c.accent, width: 1),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Icon(
+                            Icons.menu_book_outlined,
+                            size: 17,
+                            color: c.accent,
+                          ),
                         ),
-                        child: Icon(Icons.menu_book_outlined, size: 17, color: c.accent),
-                      ),
-                      const SizedBox(width: 10),
-                      Text('Quirewise', style: theme.textTheme.titleMedium),
-                    ],
+                        const SizedBox(width: 10),
+                        Flexible(
+                          child: Text(
+                            'Quirewise',
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleMedium,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                   TextButton(
                     onPressed: widget.onComplete,
@@ -118,9 +130,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                   decoration: BoxDecoration(
                                     color: c.accentSurface,
                                     borderRadius: BorderRadius.circular(6),
-                                    border: Border.all(color: c.accent.withValues(alpha: 0.35)),
+                                    border: Border.all(
+                                      color: c.accent.withValues(alpha: 0.35),
+                                    ),
                                   ),
-                                  child: Icon(slide.icon, color: c.accent, size: 24),
+                                  child: Icon(
+                                    slide.icon,
+                                    color: c.accent,
+                                    size: 24,
+                                  ),
                                 ),
                                 const SizedBox(height: 20),
                                 Text(
@@ -132,7 +150,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                   ),
                                 ),
                                 const SizedBox(height: 8),
-                                Text(slide.title, style: theme.textTheme.headlineSmall),
+                                Text(
+                                  slide.title,
+                                  style: theme.textTheme.headlineSmall,
+                                ),
                                 const SizedBox(height: 12),
                                 Text(
                                   slide.body,
@@ -169,7 +190,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               const SizedBox(height: 20),
               FilledButton(
                 onPressed: _next,
-                child: Text(_index == _pages.length - 1 ? 'Open Workspace' : 'Continue'),
+                child: Text(
+                  _index == _pages.length - 1 ? 'Open Workspace' : 'Continue',
+                ),
               ),
             ],
           ),

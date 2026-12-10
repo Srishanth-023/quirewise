@@ -320,8 +320,8 @@ void main() {
     await tester.tap(find.text('Skip'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Open, inspect, and transform PDFs locally'), findsOneWidget);
-    expect(find.text('Offline Sandbox'), findsOneWidget);
+    expect(find.text('What do you\nwant to do?'), findsOneWidget);
+    expect(find.text('Works offline. Files stay on this phone.'), findsOneWidget);
 
     await tester.tap(find.byIcon(Icons.grid_view_outlined));
     await tester.pumpAndSettle();
@@ -377,7 +377,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Recipes'));
+    await tester.scrollUntilVisible(find.text('Run a saved recipe'), 200);
+    await tester.tap(find.text('Run a saved recipe'));
     await tester.pumpAndSettle();
     expect(find.text('Automation Recipes'), findsOneWidget);
     expect(find.text('No saved recipes yet'), findsOneWidget);
