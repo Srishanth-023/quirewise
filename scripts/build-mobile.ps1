@@ -25,6 +25,7 @@ param(
     [switch]$AllowOlder,
     [switch]$NonInteractive,
     [switch]$RequireSigning,
+    [switch]$AllowDebugSigning,
     [string]$ReleasesDir,
     [switch]$Help
 )
@@ -69,7 +70,7 @@ $session = $null
 $backups = $null
 $stopwatch = [Diagnostics.Stopwatch]::StartNew()
 $totalSteps = 8
-$signingStatus = 'debug-signed-no-release-keystore'
+$signingStatus = 'unsigned'
 $testSummary = if ($SkipChecks) { 'skipped' } else { 'pending' }
 
 try {
@@ -138,9 +139,13 @@ try {
         $signingStatus = 'release-keystore-signed'
     } elseif ($RequireSigning) {
         throw "Android release signing required (-RequireSigning), but '$keyPropsPath' was not found."
+    } elseif ($AllowDebugSigning -or $Configuration -eq 'Debug') {
+        $signingStatus = 'debug-signed-internal'
+        $env:QUIREWISE_ALLOW_DEBUG_SIGNING = '1'
+        Write-Warning "Internal build: signed with the debug key (not Play-uploadable, not for distribution)."
+        Write-BuildLogLine -LogPath $logPath -Message 'WARN: internal build, debug signing explicitly allowed.'
     } else {
-        Write-Warning "android/key.properties not configured; release artifacts will use the debug signing fallback (not Play-uploadable)."
-        Write-BuildLogLine -LogPath $logPath -Message 'WARN: android/key.properties absent; debug signing fallback.'
+        throw "Release signing is not configured. Create '$keyPropsPath' (storeFile, storePassword, keyAlias, keyPassword) with the production or upload key, or pass -AllowDebugSigning for an explicitly internal build."
     }
 
     Push-Location -LiteralPath $root

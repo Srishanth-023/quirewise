@@ -31,6 +31,6 @@
 - **Ready on Android (`57` capabilities rendered on Tools screen)**:
   - Organization (`Merge`, `Organize`, `Split*`, `ExtractPages`, `RemovePages`), Optimization (`Compress`, `Repair`, `Grayscale`, `FlattenToImages`, `Rasterize`), Security & Signatures (`Protect`, `Unlock`, `Sanitize`, `Watermark`, `PageNumbers`, `DigitalSign`, `VerifySignatures`, `Inspect`), Touch Editing & Redaction (`EditPdf`, `Annotate`, `Redact`, `Metadata`, `Bookmarks`, `Attachments`, `Crop`), Scanning & Conversion (`ImagesToPdf`, `PdfToImages`, `CleanScans`, `Deskew`, `HtmlToPdf`, `PdfToWord`, `PdfToPowerpoint`, `PdfToExcel`, `PdfToMarkdown`, `PdfToHtml`, `PdfToText`), `Compare`, and Recipes.
 - **On-Demand / Optional Asset Gated (`OnDemand`)**:
-  - `Ocr` (requires locally staged `.traineddata` packs) and Local AI capabilities (require locally staged GGUF models + device RAM headroom).
+  - Local AI capabilities (require locally imported GGUF models + device RAM headroom). `Ocr` is bundled (ML Kit, Latin script) and needs no extra data.
 - **Desktop-Only (`DesktopOnly`)**:
   - `word-to-pdf`, `powerpoint-to-pdf`, `excel-to-pdf` (MS Office COM / LibreOffice), `pdf-to-pdfa`, `validate-pdfa`, `check-pdfua` (veraPDF JVM), and `linearize` (`libqpdf.so`).

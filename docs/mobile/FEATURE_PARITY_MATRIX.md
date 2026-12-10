@@ -1,14 +1,16 @@
 # Quirewise Android - Complete Feature Parity Matrix
 
+> **Status note (2026-12-10):** the per-tool "Status" and "Phase" columns below are the original plan and are mostly out of date. The authoritative per-tool Android availability is `crates/mobile-bridge/src/availability.rs`. Only the `ocr` row has been corrected so far.
+
 Every `ToolId` registered in `crates/application/src/tools/mod.rs` (68 tools) plus Inspection, Viewer, Editor, Scanner, Batch, and Recipes is tracked here honestly. No capability may be shown as usable in the UI unless its underlying Rust/native engine is compiled and functional.
 
 **Status Legend:**
 - `PHASE-1`: Target for initial end-to-end Android vertical slice (`Merge`, `Rotate`, `Inspect`, `Viewer` / render).
 - `PHASE-2`: Core PDF toolkit enabled cleanly by `PdfiumWriter` + `LopdfOps` + `RasterConverter` + `LopdfSecurity`.
-- `PHASE-3`: Advanced editing, scanning, OCR (`libtesseract.so` + `traineddata`), comparison, redaction, recipes.
+- `PHASE-3`: Advanced editing, scanning, OCR (bundled ML Kit, Latin script), comparison, redaction, recipes.
 - `PHASE-4`: On-device AI (`libllama.so` + GGUF) and digital signing / verification UI workflows (`sign-cms`).
 - `PHASE-5`: Pure-Rust OOXML/Markdown/HTML exports & Android WebView HTML printing.
-- `REQUIRES-DATA`: Functional engine requires user-downloaded verified optional data (OCR packs / GGUF models).
+- `REQUIRES-DATA`: Functional engine requires locally imported verified optional data (GGUF models). The app has no network permission.
 - `BLOCKED-ENGINE`: Technically blocked on Android without desktop external engines (`libqpdf.so` for linearization, `LibreOffice`/`COM` for Office->PDF, `veraPDF` JVM for PDF/A validation).
 
 ## 1. Full 68-Tool Parity Matrix
@@ -30,7 +32,7 @@ Every `ToolId` registered in `crates/application/src/tools/mod.rs` (68 tools) pl
 | 13 | `compress` | Optimize | Raster + qpdf + lopdf | `RasterConverter` + `LopdfPackager` (`LopdfSecurity` unlock) | Planned (No linearization without `libqpdf`) | Phase 2 | P0 |
 | 14 | `repair` | Optimize | qpdf + PDFium | `PdfiumEngine::repair` | Planned | Phase 2 | P1 |
 | 15 | `linearize` | Optimize | qpdf (`--linearize`) | Technically Blocked (requires NDK `libqpdf.so`) | Blocked (Honest gap) | Phase 5+ | P2 |
-| 16 | `ocr` | Optimize | Tesseract CLI + PDFium + lopdf | Requires NDK `libtesseract.so` + `.traineddata` | Planned (Needs NDK lib) | Phase 3 (`REQUIRES-DATA`) | P1 |
+| 16 | `ocr` | Optimize | Tesseract CLI + PDFium + lopdf | Bundled ML Kit recognizer (Latin script) + PDFium + lopdf; images accepted | Implemented (confidence unknown) | Done | P1 |
 | 17 | `deskew` | Optimize | Raster + PDFium + lopdf | Pure-Rust `RasterConverter` + `PdfiumEngine` + `LopdfEditor` | Planned | Phase 3 | P1 |
 | 18 | `images-to-pdf` | ConvertToPdf | Raster | `RasterConverter` (HEIC via Android decoder) | Planned | Phase 2 | P0 |
 | 19 | `tiff-to-pdf` | ConvertToPdf | Raster | `RasterConverter` | Planned | Phase 2 | P2 |

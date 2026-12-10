@@ -13,6 +13,25 @@ val keyProperties = Properties().apply {
     }
 }
 
+val hasReleaseKey = keyProperties.containsKey("storeFile")
+val allowDebugSigning = System.getenv("QUIREWISE_ALLOW_DEBUG_SIGNING") == "1" ||
+    project.findProperty("quirewise.allowDebugSigning") == "true"
+
+// Fail fast, with the fix, when a release package would be built without a release key.
+gradle.taskGraph.whenReady {
+    val packagesRelease = allTasks.any {
+        it.project == project && (it.name == "packageRelease" || it.name == "packageReleaseBundle" ||
+            it.name == "signReleaseBundle" || it.name == "validateSigningRelease")
+    }
+    if (packagesRelease && !hasReleaseKey && !allowDebugSigning) {
+        throw GradleException(
+            "Release signing is not configured. Create apps/mobile/android/key.properties " +
+                "(storeFile, storePassword, keyAlias, keyPassword) with the production or upload key. " +
+                "For an explicitly internal build only, set QUIREWISE_ALLOW_DEBUG_SIGNING=1."
+        )
+    }
+}
+
 android {
     namespace = "com.quirewise.mobile"
     compileSdk = 36
@@ -50,7 +69,7 @@ android {
     }
 
     signingConfigs {
-        if (keyProperties.containsKey("storeFile")) {
+        if (hasReleaseKey) {
             create("release") {
                 storeFile = rootProject.file(keyProperties.getProperty("storeFile"))
                 storePassword = keyProperties.getProperty("storePassword")
@@ -68,10 +87,14 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = if (signingConfigs.findByName("release") != null) {
+            // Production signing only. Debug signing is an explicit, opt-in internal-build choice;
+            // it is never a silent fallback (see the task-graph check below).
+            signingConfig = if (hasReleaseKey) {
                 signingConfigs.getByName("release")
-            } else {
+            } else if (allowDebugSigning) {
                 signingConfigs.getByName("debug")
+            } else {
+                null
             }
         }
     }
