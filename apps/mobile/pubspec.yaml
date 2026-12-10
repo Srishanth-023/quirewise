@@ -1,7 +1,7 @@
 name: quirewise_mobile
 description: "Offline-first, privacy-focused PDF toolkit powered by Quirewise's shared Rust core."
 publish_to: 'none'
-version: 1.2.0+5
+version: 1.3.0+6
 
 environment:
   sdk: ^3.12.2
