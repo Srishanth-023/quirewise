@@ -10,6 +10,8 @@
     route: Route;
     navOpen: boolean;
     dragging: boolean;
+    /** True while the three-pane workspace shows: it fills the main area edge to edge. */
+    bench?: boolean;
     main?: HTMLElement;
     onroute: (route: Route) => void;
     ontool: (id: string) => void;
@@ -19,14 +21,14 @@
     children: Snippet;
   }
 
-  let { route, navOpen, dragging, main = $bindable(), onroute, ontool, ontoggle, onsearch, oncancel, children }: Props = $props();
+  let { route, navOpen, dragging, bench = false, main = $bindable(), onroute, ontool, ontoggle, onsearch, oncancel, children }: Props = $props();
 </script>
 
 <div class="shell">
   <Header {route} {navOpen} {ontoggle} {onsearch} {onroute} />
   <Nav {route} open={navOpen} {onroute} {ontool} />
-  <main class="main" tabindex="-1" bind:this={main}>
-    <div class="content" class:secondary={route !== 'home'}>
+  <main class="main" class:bench tabindex="-1" bind:this={main}>
+    <div class="content" class:bench class:secondary={route !== 'home'}>
       {@render children()}
     </div>
   </main>
@@ -62,6 +64,10 @@
     padding: var(--space-7) var(--workspace-gutter);
   }
   .secondary { max-width: 1120px; }
+  @media (min-width: 1060px) {
+    .main.bench { overflow: hidden; }
+    .content.bench { max-width: none; height: 100%; padding: 0; }
+  }
   .secondary :global(h1) {
     margin: 0 0 var(--space-5);
     font-size: var(--text-display);

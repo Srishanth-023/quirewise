@@ -80,10 +80,11 @@
   ul {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-4);
+    column-gap: var(--space-6);
     list-style: none;
     padding: 0;
     margin: 0;
+    border-block-end: 1px solid var(--border);
   }
   li { display: flex; min-width: 0; }
   button {
@@ -91,21 +92,23 @@
     align-items: center;
     gap: var(--space-4);
     width: 100%;
-    padding: var(--space-4);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-panel);
-    background: var(--surface);
+    min-height: 64px;
+    padding: var(--space-3) var(--space-2);
+    border: 0;
+    border-block-start: 1px solid var(--border);
+    border-radius: 0;
+    background: transparent;
     text-align: start;
   }
-  button:hover { border-color: var(--accent); background: var(--accent-surface); }
+  button:hover { background: var(--accent-surface); }
   .tool-icon {
     display: grid;
     flex: none;
     place-items: center;
     width: 40px;
     height: 40px;
+    border: 1px solid var(--control-border);
     border-radius: var(--radius-panel);
-    background: var(--selection);
     color: var(--accent);
   }
   .tool-label { flex: 1; min-width: 0; color: var(--text-muted); font-size: var(--text-sm); }

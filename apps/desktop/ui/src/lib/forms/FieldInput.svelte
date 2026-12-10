@@ -267,8 +267,8 @@
   }
   .radios {
     display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2) var(--space-5);
+    flex-direction: column;
+    gap: var(--space-2);
   }
   input[type='text'],
   input[type='password'],

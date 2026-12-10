@@ -175,7 +175,7 @@
 
 <svelte:window {onkeydown} />
 
-<Shell {route} {navOpen} bind:main dragging={dragging && !jobs.running}
+<Shell {route} {navOpen} bind:main dragging={dragging && !jobs.running} bench={route === 'home' && inWorkspace}
   onroute={navigate} ontool={selectTool} ontoggle={() => (navOpen = !navOpen)}
   onsearch={() => void openPalette()} oncancel={() => (confirmCancel = true)}
 >
