@@ -304,9 +304,13 @@ fn pages_that_already_have_text_are_skipped_and_text_output_uses_their_own_text(
         "born-digital.pdf",
         &pdfs::pdf_with_texts(&["This page already has plenty of real text"]),
     );
-    let err = lab.run(ocr(|_| {}), source.clone()).unwrap_err();
-    assert_eq!(err.code, ErrorCode::OptionInvalid);
-    assert!(err.message.contains("already has text"), "{}", err.message);
+    // Nothing needs reading, so the result is the document as it is, still with its own text.
+    let same = lab.run(ocr(|_| {}), source.clone()).unwrap();
+    assert_eq!(same[0].pages, Some(1));
+    assert!(
+        lab.texts(&same[0].path, None)[0].contains("plenty of real text"),
+        "the page keeps its text"
+    );
 
     let text = lab
         .run(ocr(|o| o.output = OcrOutput::Text), source)

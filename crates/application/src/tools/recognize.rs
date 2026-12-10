@@ -175,12 +175,8 @@ fn recognize_document(
             })
         }
         OcrOutput::Pdf => {
-            if reading.is_empty() {
-                return Err(AppError::new(
-                    ErrorCode::OptionInvalid,
-                    "Every page you chose already has text, so there is nothing to read. Turn off \"skip pages that already have text\" to read them anyway.",
-                ));
-            }
+            // When every chosen page already has text, the result is the document as it is,
+            // already searchable. That is an answer, not a failure.
             let mut layers: Vec<(PageIndex, std::path::PathBuf)> = Vec::new();
             let mut files: Vec<Scratch<'_>> = Vec::new();
             for page in &reading {
@@ -270,7 +266,7 @@ impl Tool for OcrTool {
         "ocr"
     }
     fn accepts(&self) -> &'static [InputKind] {
-        &[InputKind::Pdf]
+        &[InputKind::Pdf, InputKind::Image]
     }
     fn options_schema(&self) -> schemars::Schema {
         schemars::schema_for!(OcrOptions)
@@ -282,7 +278,13 @@ impl Tool for OcrTool {
         };
         options.validate()?;
         let input = first_input(inputs)?;
-        let pages = selected_pages(&options.pages, page_count(input))?;
+        // A picture has no page count: it becomes a one-page PDF when the tool runs.
+        let count = if input.page_count.is_none() {
+            1
+        } else {
+            page_count(input)
+        };
+        let pages = selected_pages(&options.pages, count)?;
         check_ready(&self.deps, &options.languages)?;
         Ok(plan_for(ToolId::Ocr, inputs, opts, pages.len() as u64))
     }
@@ -293,10 +295,24 @@ impl Tool for OcrTool {
         };
         let input = first_input(&plan.inputs)?;
         let mut progress = Progress::start(ctx, plan.total_units);
+        // A picture is made into a one-page PDF first, then read like a scanned page.
+        let converted = Scratch::new(ctx, "pdf");
+        let work = if input.page_count.is_none() {
+            self.deps
+                .images
+                .image_to_pdf(&input.path, converted.path())?;
+            InputDoc {
+                path: converted.path().to_path_buf(),
+                password: None,
+                page_count: Some(1),
+            }
+        } else {
+            input.clone()
+        };
         let out = recognize_document(
             ctx,
             &self.deps,
-            input,
+            &work,
             input,
             self.label(),
             options,
@@ -546,6 +562,20 @@ mod tests {
         assert_eq!(
             tool.validate(&[doc(2)], &bad).unwrap_err().code,
             ErrorCode::OptionInvalid
+        );
+    }
+
+    #[test]
+    fn regression_ocr_accepts_a_picture() {
+        let tool = OcrTool::new(ToolDeps::unavailable());
+        assert!(tool.accepts().contains(&InputKind::Image));
+        // A picture has no page count; it counts as one page, so the pages are accepted and the
+        // run only stops for the missing recognizer.
+        let picture = InputDoc::new("C:\\photo.jpg");
+        let options = ToolOptions::Ocr(OcrOptions::default());
+        assert_eq!(
+            tool.validate(&[picture], &options).unwrap_err().code,
+            ErrorCode::ComponentMissing
         );
     }
 
