@@ -1,26 +1,32 @@
 # Installation, portable mode and release
 
-## Installer
+## Android
 
-One NSIS installer per architecture (x64 and arm64), per user, no administrator rights. WebView2 is downloaded by its bootstrapper when missing. Size budget: at most 30 MB (`docs/design/performance-budgets.md`, checked in CI).
+For a fresh install, use the regular release APK. To update an existing Quirewise 1.0.0 or 1.1.0 install, open the APK ending in `-legacy-upgrade.apk` and tap **Update**. Keep Quirewise installed to preserve its app data. The early releases used a development signing certificate, so Android rejects the regular 1.3.0 APK as an update to those versions.
 
-Build it from a clean checkout:
+On Android 9 and later, the upgrade APK switches the installation to the release certificate. Subsequent regular APKs signed with that certificate can update it. On Android 8 and 8.1, installations from 1.0.0 or 1.1.0 continue to need the legacy upgrade APK for each update. Installations that started with the regular 1.3.0 APK can continue using regular release APKs.
 
-```
-powershell -File scripts/fetch/fetch-pdfium.ps1 -Arch x64
-powershell -File scripts/fetch/fetch-qpdf.ps1 -Arch x64
-powershell -File scripts/package/stage-installer.ps1 -Target x86_64-pc-windows-msvc
-cd apps/desktop
-.\ui\node_modules\.bin\tauri.cmd build --target x86_64-pc-windows-msvc --bundles nsis --config src-tauri/tauri.bundle.conf.json
+Rebuild both APKs with the mobile build script.
+
+```powershell
+.\scripts\build-mobile.ps1 -Version 1.3.0 -Rebuild -Format Arm64Apk -RequireSigning -NonInteractive
 ```
 
-`stage-installer.ps1` builds the worker in release mode and collects it, `pdfium.dll` and `qpdf` into `apps/desktop/src-tauri/staging`. `tauri.bundle.conf.json` adds those files to the bundle (the worker as a sidecar, renamed to `quirewise-worker.exe` next to the app; the engines under `native\`). The base `tauri.conf.json` does not list them, so `cargo check`, clippy and development builds work without staging.
+The builder reads the release credentials from `apps/mobile/android/key.properties`. When the APK uses Quirewise's release certificate, the script generates the legacy upgrade APK alongside the regular APK. It uses the original Android development keystore from `$env:USERPROFILE\.android\debug.keystore` by default. Use `-LegacyKeystore` if you keep the original keystore elsewhere, or `-SkipLegacyUpgrade` to build the regular APK only.
 
-Installed layout: `quirewise.exe`, `quirewise-worker.exe`, `Release Notes.md`, `native\pdfium\pdfium.dll`, `native\qpdf\qpdf.exe` and its libraries. LibreOffice, Tesseract, veraPDF, llama.cpp and the models are optional components available in Settings (`docs/guides/components.md`).
+## Windows
+
+Build the MSI or portable ZIP with the desktop build script.
+
+```powershell
+.\scripts\build-desktop.ps1 -Architecture x64 -Bundles Msi -RequireSigning -NonInteractive
+```
+
+Choose `-Architecture arm64` for Windows on ARM or `-Bundles Portable` for the portable ZIP. The builder writes the artifacts and release notes under `releases/desktop/`. Remove the Explorer menu from Settings before uninstalling the MSI.
 
 ## Portable mode
 
-`scripts/package/make-portable.ps1 -Target <triple>` zips the same files plus an empty-ish `portable.flag`. While that file sits next to the exe, settings, logs, components, recent files, recipes, saved signatures and scratch files live under `.\data` and nothing is written to the registry or the user profile. The Explorer menu is refused in portable mode. Delete the flag to use the profile folders again.
+The portable ZIP includes `portable.flag`, which makes Quirewise store settings, logs, components, recent files, recipes, saved signatures and scratch files under `.\data`. Delete the flag to use the profile folders again.
 
 ## Explorer menu
 
@@ -34,10 +40,6 @@ Use a publisher's code-signing certificate and Windows SDK SignTool. Quirewise s
 - For a local certificate file, set `QW_SIGN_PFX` to its path and `QW_SIGN_PFX_PASSWORD` if needed.
 - For Microsoft Artifact Signing, set `QW_SIGN_DLIB` and `QW_SIGN_METADATA` to the signing client DLL and service metadata file, and sign in to the provider separately.
 
-Run `build-msi.ps1 -Sign` for an MSI. For NSIS, add `--config src-tauri/tauri.sign.conf.json` to the Tauri build command above. Tauri signs the Quirewise executables before embedding them and signs the finished installer. The signing script verifies each signature against Windows Authenticode policy and requires a timestamp. Set `QW_SIGN_TIMESTAMP_URL` to use a specific RFC 3161 timestamp service.
+Use `build-desktop.ps1 -RequireSigning` to require signatures for the Windows build. The builder verifies the signed MSI and signs the executables in the portable ZIP. The signing script verifies each signature against Windows Authenticode policy and requires a timestamp. Set `QW_SIGN_TIMESTAMP_URL` to use a specific RFC 3161 timestamp service.
 
 The hosted release workflow reads `QW_SIGN_PFX_BASE64` and `QW_SIGN_PFX_PASSWORD` from repository secrets. It verifies the installers for both architectures before uploading them. It uses `docs/releases/<version>.md` for the GitHub draft body, generates the SBOM and publishes SHA-256 sums with the draft. Match the tag to the version in `tauri.conf.json` and write the notes before staging the build. The component manifest uses its own signing key.
-
-## MSI
-
-`build-msi.ps1` in the repository root fetches the engines, stages the installer, and copies the MSI and versioned release notes to `release\`. Set `-OutDir` to choose a different folder. Use `-Target aarch64-pc-windows-msvc` for arm64. Tauri downloads the WiX toolset on the first run. Remove the Explorer menu from Settings before uninstalling the MSI.

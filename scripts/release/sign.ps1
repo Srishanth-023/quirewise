@@ -81,7 +81,7 @@ $files = @(foreach ($item in $Path) {
     }
     # Tauri also passes vendor resources and toolchain DLLs. Keep their original publisher signatures.
     if (!$BundlerHook -or $nsisUninstaller -or $file.Extension -eq '.msi' -or
-        $file.Name -match '^(quirewise(?:-desktop|-worker(?:-.+)?)|uninstall(?:er)?)\.exe$|^Quirewise.*-setup\.exe$') {
+        $file.Name -match '^(quirewise(?:-desktop|-worker(?:-.+)?)?|uninstall(?:er)?)\.exe$|^Quirewise.*-setup\.exe$') {
         $file
     }
 })

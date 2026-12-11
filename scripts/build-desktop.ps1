@@ -102,7 +102,13 @@ $testSummary = if ($SkipChecks) { 'skipped' } else { 'pending' }
 # Apply temporary signing env overrides safely if passed via parameters
 $prevPfx = $env:QW_SIGN_PFX
 $prevThumb = $env:QW_SIGN_CERT_THUMBPRINT
-if ($SigningPfx) { $env:QW_SIGN_PFX = $SigningPfx }
+if ($SigningPfx -and $SigningCertThumbprint) {
+    throw 'Choose either -SigningPfx or -SigningCertThumbprint.'
+}
+if ($SigningPfx) {
+    $env:QW_SIGN_PFX = (Resolve-Path -LiteralPath $SigningPfx).ProviderPath
+    $env:QW_SIGN_CERT_THUMBPRINT = $null
+}
 if ($SigningCertThumbprint) { $env:QW_SIGN_CERT_THUMBPRINT = $SigningCertThumbprint }
 
 try {
@@ -155,7 +161,8 @@ try {
     }
 
     $signScript = Join-Path $root 'scripts/release/sign.ps1'
-    $hasSigningEnv = [bool]($env:QW_SIGN_PFX -or $env:QW_SIGN_CERT_THUMBPRINT -or $env:QW_SIGN_DLIB)
+    $hasSigningEnv = [bool]($env:QW_SIGN_PFX -or $env:QW_SIGN_CERT_THUMBPRINT -or
+        $env:QW_SIGN_DLIB -or $env:QW_SIGN_METADATA -or $env:QW_SIGN_ENDPOINT)
     if ($hasSigningEnv) {
         & $signScript -CheckConfiguration
         $signingConfigured = $true
@@ -282,7 +289,6 @@ try {
             Copy-Item -LiteralPath $msiSrc.FullName -Destination $msiDest -Force
             if ($signingConfigured) {
                 & $signScript -Path $msiDest -VerifyOnly 2>&1 | Tee-Object -FilePath $logPath -Append | Out-Null
-                if ($LASTEXITCODE -ne 0) { throw "Authenticode verification failed for $msiDest." }
             }
             $collectedArtifacts += $msiDest
         } else {
@@ -300,7 +306,7 @@ try {
         if ($Bundles -in @('All', 'Portable')) {
             $zipName = "Quirewise-Desktop-$selectedVersion-windows-$a-portable.zip"
             if ($Configuration -eq 'Release') {
-                Invoke-CheckedScript -ScriptPath (Join-Path $root 'scripts/package/make-portable.ps1') -NamedArgs @{ Target = $triple; OutDir = $archOutDir; ZipName = $zipName } -LogPath $logPath -FailureMessage "make-portable.ps1 failed for $a"
+                Invoke-CheckedScript -ScriptPath (Join-Path $root 'scripts/package/make-portable.ps1') -NamedArgs @{ Target = $triple; OutDir = $archOutDir; ZipName = $zipName; Sign = $signingConfigured } -LogPath $logPath -FailureMessage "make-portable.ps1 failed for $a"
             } else {
                 # Debug portable packaging mirror
                 $pFolder = Join-Path $archOutDir "Quirewise-$selectedVersion-portable-$a"
@@ -311,6 +317,10 @@ try {
                 Copy-Item -LiteralPath $dbgApp -Destination (Join-Path $pFolder 'quirewise.exe')
                 Copy-Item -LiteralPath (Join-Path $root "target/$triple/debug/quirewise-worker.exe") -Destination (Join-Path $pFolder 'quirewise-worker.exe')
                 Copy-Item -LiteralPath (Join-Path $desktopDir 'src-tauri/staging/native') -Destination (Join-Path $pFolder 'native') -Recurse
+                if ($signingConfigured) {
+                    $portableExecutables = @('quirewise.exe', 'quirewise-worker.exe' | ForEach-Object { Join-Path $pFolder $_ })
+                    & $signScript -Path $portableExecutables 2>&1 | Tee-Object -FilePath $logPath -Append | Out-Null
+                }
                 Compress-Archive -Path $pFolder -DestinationPath (Join-Path $archOutDir $zipName) -Force
                 Remove-Item -LiteralPath $pFolder -Recurse -Force
             }

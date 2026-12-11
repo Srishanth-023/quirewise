@@ -26,6 +26,8 @@ param(
     [switch]$NonInteractive,
     [switch]$RequireSigning,
     [switch]$AllowDebugSigning,
+    [switch]$SkipLegacyUpgrade,
+    [string]$LegacyKeystore = (Join-Path $env:USERPROFILE '.android/debug.keystore'),
     [string]$ReleasesDir,
     [switch]$Help
 )
@@ -39,6 +41,7 @@ if ($Help) {
 }
 
 . (Join-Path $PSScriptRoot 'lib/Release-Common.ps1')
+. (Join-Path $PSScriptRoot 'lib/Android-Signing.ps1')
 
 $root = Get-QuirewiseRepoRoot -StartDir $PSScriptRoot
 $releasesRoot = Initialize-ReleaseDirectories -RootDir $root -ReleasesRoot $ReleasesDir
@@ -72,6 +75,8 @@ $stopwatch = [Diagnostics.Stopwatch]::StartNew()
 $totalSteps = 8
 $signingStatus = 'unsigned'
 $testSummary = if ($SkipChecks) { 'skipped' } else { 'pending' }
+$previousDebugSigning = $env:QUIREWISE_ALLOW_DEBUG_SIGNING
+$previousJavaHome = $env:JAVA_HOME
 
 try {
     $lock = Enter-BuildLock -ReleasesRoot $releasesRoot -Platform 'mobile'
@@ -115,13 +120,30 @@ try {
     if (-not (Test-Path -LiteralPath $readelf -PathType Leaf)) {
         throw "llvm-readelf.exe not found at '$readelf'."
     }
-    $aapt2 = Get-ChildItem -LiteralPath (Join-Path $env:LOCALAPPDATA 'Android\Sdk\build-tools') -Filter 'aapt2.exe' -Recurse -ErrorAction SilentlyContinue |
-        Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
-    if (-not $aapt2) {
-        throw 'Android SDK build-tools aapt2.exe was not found.'
+    if ($Format -ne 'Aab') {
+        $sdkRoot = if ($env:ANDROID_HOME) { $env:ANDROID_HOME }
+            elseif ($env:ANDROID_SDK_ROOT) { $env:ANDROID_SDK_ROOT }
+            else { Join-Path $env:LOCALAPPDATA 'Android/Sdk' }
+        $buildToolsDir = Join-Path $sdkRoot 'build-tools/36.0.0'
+        $aapt2 = Join-Path $buildToolsDir 'aapt2.exe'
+        $apkSigner = Join-Path $buildToolsDir 'apksigner.bat'
+        $zipalign = Join-Path $buildToolsDir 'zipalign.exe'
+        foreach ($toolPath in @($aapt2, $apkSigner, $zipalign)) {
+            if (-not (Test-Path -LiteralPath $toolPath -PathType Leaf)) {
+                throw "Install Android SDK Build-Tools 36.0.0. Missing '$toolPath'."
+            }
+        }
+    }
+    if ($env:JAVA_HOME -and -not (Test-Path -LiteralPath (Join-Path $env:JAVA_HOME 'bin/java.exe') -PathType Leaf)) {
+        $env:JAVA_HOME = $null
     }
 
-    if (Test-Path -LiteralPath $keyPropsPath -PathType Leaf) {
+    if ($Configuration -eq 'Debug') {
+        if ($RequireSigning) {
+            throw '-RequireSigning requires a Release build.'
+        }
+        $signingStatus = 'debug-signed-internal'
+    } elseif (Test-Path -LiteralPath $keyPropsPath -PathType Leaf) {
         $props = @{}
         foreach ($line in (Get-Content -LiteralPath $keyPropsPath)) {
             if ($line -match '^\s*([^#=]+?)\s*=\s*(.+?)\s*$') {
@@ -129,8 +151,10 @@ try {
             }
         }
         $storeFile = $props['storeFile']
-        if ([string]::IsNullOrWhiteSpace($storeFile)) {
-            throw "android/key.properties is present but missing 'storeFile'."
+        foreach ($name in @('storeFile', 'storePassword', 'keyAlias', 'keyPassword')) {
+            if ([string]::IsNullOrWhiteSpace($props[$name])) {
+                throw "android/key.properties is present but missing '$name'."
+            }
         }
         $resolvedStore = if ([IO.Path]::IsPathRooted($storeFile)) { $storeFile } else { Join-Path (Join-Path $mobileDir 'android') $storeFile }
         if (-not (Test-Path -LiteralPath $resolvedStore -PathType Leaf)) {
@@ -139,7 +163,7 @@ try {
         $signingStatus = 'release-keystore-signed'
     } elseif ($RequireSigning) {
         throw "Android release signing required (-RequireSigning), but '$keyPropsPath' was not found."
-    } elseif ($AllowDebugSigning -or $Configuration -eq 'Debug') {
+    } elseif ($AllowDebugSigning) {
         $signingStatus = 'debug-signed-internal'
         $env:QUIREWISE_ALLOW_DEBUG_SIGNING = '1'
         Write-Warning "Internal build: signed with the debug key (not Play-uploadable, not for distribution)."
@@ -275,6 +299,23 @@ try {
 
     # [8/8] Verify APK/AAB integrity, 16 KB alignment, permissions, checksums, and publish
     Write-StageProgress -Step 8 -Total $totalSteps -Label 'Verifying release artifacts' -State RUNNING -LogPath $logPath
+    $apkArtifacts = @($collectedArtifacts | Where-Object { $_.EndsWith('.apk') })
+    foreach ($apk in $apkArtifacts) {
+        $fingerprint = Get-AndroidApkSigner -ApkSigner $apkSigner -Path $apk
+        if ($signingStatus -eq 'release-keystore-signed' -and $fingerprint -eq $quirewiseReleaseApkFingerprint -and
+            -not $SkipLegacyUpgrade -and ($Format -ne 'All' -or $apk.EndsWith('-universal.apk'))) {
+            if (-not (Test-Path -LiteralPath $LegacyKeystore -PathType Leaf)) {
+                throw "The original Android keystore at '$LegacyKeystore' is required to build the legacy upgrade APK. Set -LegacyKeystore or use -SkipLegacyUpgrade to build regular APKs only."
+            }
+            $upgradeApk = Join-Path (Split-Path -Parent $apk) "$([IO.Path]::GetFileNameWithoutExtension($apk))-legacy-upgrade.apk"
+            Write-BuildLogLine -LogPath $logPath -Message "Signing legacy upgrade APK '$upgradeApk'."
+            New-LegacyUpgradeApk -ApkSigner $apkSigner -Apk $apk -OutputApk $upgradeApk `
+                -LegacyKeystore (Resolve-Path -LiteralPath $LegacyKeystore).ProviderPath `
+                -ReleaseKeystore (Resolve-Path -LiteralPath $resolvedStore).ProviderPath -KeyProperties $props
+            $collectedArtifacts += $upgradeApk
+        }
+    }
+
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $tmpVerify = Join-Path $session.StageDir '.verify-so'
     $null = New-Item -ItemType Directory -Force -Path $tmpVerify
@@ -282,6 +323,8 @@ try {
     try {
         foreach ($art in $collectedArtifacts) {
             if ($art.EndsWith('.apk')) {
+                & $zipalign -c -P 16 4 $art
+                if ($LASTEXITCODE -ne 0) { throw "APK '$art' failed 16 KB ZIP alignment verification." }
                 $badging = (& $aapt2 dump badging $art | Out-String)
                 if ($badging -notmatch "versionCode='$nextVersionCode'" -or $badging -notmatch "versionName='$selectedVersion'") {
                     throw "APK '$art' badging version mismatch (expected $selectedVersion+$nextVersionCode)."
@@ -418,5 +461,7 @@ catch {
     exit 1
 }
 finally {
+    $env:QUIREWISE_ALLOW_DEBUG_SIGNING = $previousDebugSigning
+    $env:JAVA_HOME = $previousJavaHome
     Exit-BuildLock -Lock $lock
 }

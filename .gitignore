@@ -29,6 +29,7 @@ apps/desktop/src-tauri/gen/
 *.sig
 bundle/
 release/
+!/scripts/release/
 out/
 
 # ---------- Downloaded native binaries, components, models ----------
