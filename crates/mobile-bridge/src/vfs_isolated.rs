@@ -503,7 +503,7 @@ mod tests {
     use test_support::{minimal_pdf, pdfium_dir};
 
     #[test]
-    fn isolated_vfs_executes_inspect_render_and_merge_without_disk_io() {
+    fn regression_isolated_vfs_writes_merged_pdfs_and_ocr_layers_without_disk_io() {
         let vfs = IsolatedVfs::global().unwrap();
         let (sid, in_dir, tmp_dir, out_dir) = vfs.new_session_dirs();
         let doc_a = in_dir.join("alpha.pdf");
@@ -517,7 +517,7 @@ mod tests {
             Arc::new(AndroidClock),
             Arc::new(AndroidLogger),
             SafetyLimits::default(),
-            tmp_dir,
+            tmp_dir.clone(),
         )
         .unwrap();
 
@@ -539,7 +539,14 @@ mod tests {
         assert_eq!(merged[0].pages, Some(5));
         let bytes = vfs.take_bytes(&merged[0].path).unwrap();
         assert!(bytes.starts_with(b"%PDF-"));
+
+        let layer = tmp_dir.join("ocr-layer.pdf");
+        quirewise_engine_lopdf_ops::write_invisible_text_page(300, 400, 150, &[], &layer).unwrap();
+        let bytes = vfs.take_bytes(&layer).unwrap();
+        assert!(bytes.starts_with(b"%PDF-"));
+
         vfs.clear_session(sid);
         assert!(!vfs.exists(&merged[0].path));
+        assert!(!vfs.exists(&layer));
     }
 }

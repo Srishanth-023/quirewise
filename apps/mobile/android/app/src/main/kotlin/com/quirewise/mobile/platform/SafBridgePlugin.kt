@@ -79,8 +79,11 @@ class SafBridgePlugin(
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "getContextPaths" -> {
+                @Suppress("DEPRECATION")
+                val packageInfo = activity.packageManager.getPackageInfo(activity.packageName, 0)
                 result.success(
                     mapOf(
+                        "versionName" to packageInfo.versionName,
                         "filesDir" to activity.filesDir.absolutePath,
                         "cacheDir" to activity.cacheDir.absolutePath,
                         "noBackupDir" to activity.noBackupFilesDir.absolutePath,

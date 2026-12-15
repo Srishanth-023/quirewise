@@ -36,6 +36,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       _syncedInitialPattern = true;
     }
 
+    final installedVersion = state.bootstrap?.version;
+    final capabilities = '${state.tools.length} registered capabilities';
     final currentTheme = (state.settings['theme'] as String?) ?? 'system';
 
     return CustomScrollView(
@@ -211,6 +213,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         }
                       },
                     ),
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(Icons.privacy_tip_outlined),
+                      title: const Text('Privacy policy'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => context.push('/privacy-policy'),
+                    ),
                   ],
                 ),
               ),
@@ -258,14 +267,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       Text('Quirewise for Android', style: theme.textTheme.titleSmall),
                       const SizedBox(height: 6),
                       Text(
-                        'Version ${state.bootstrap?.version ?? '0.1.0'}  |  '
-                        '${state.tools.length} registered capabilities',
+                        installedVersion == null
+                            ? capabilities
+                            : 'Version $installedVersion  |  $capabilities',
                         style: theme.textTheme.bodySmall?.copyWith(color: c.textMuted),
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        '100% offline processing. Zero telemetry, zero ad IDs, and strict '
-                        'Android isolatedProcess document parsing.',
+                        'Document processing runs offline. Quirewise opens untrusted PDFs '
+                        'in an isolated Android process.',
                         style: theme.textTheme.bodySmall?.copyWith(color: c.textMuted),
                       ),
                     ],

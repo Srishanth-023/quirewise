@@ -25,7 +25,7 @@ class MobileBootstrapInfo {
     required this.nativeLibDir,
   });
 
-  final String version;
+  final String? version;
   final int toolCount;
   final String stageDir;
   final String inputsDir;
@@ -150,7 +150,7 @@ class AndroidBridge implements QuirewisePlatform {
     );
     final summary = jsonDecode(summaryRaw) as Map<String, dynamic>;
     return MobileBootstrapInfo(
-      version: summary['version'] as String? ?? '0.1.0',
+      version: rawPaths['versionName'] as String?,
       toolCount: (summary['tool_count'] as num?)?.toInt() ?? 0,
       stageDir: summary['stage_dir'] as String? ?? '$cacheDir/stage',
       inputsDir: summary['inputs_dir'] as String? ?? '$cacheDir/inputs',

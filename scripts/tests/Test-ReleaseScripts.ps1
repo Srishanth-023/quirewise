@@ -7,6 +7,7 @@ Set-StrictMode -Version Latest
 
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 . (Join-Path $repoRoot 'scripts/lib/Release-Common.ps1')
+. (Join-Path $repoRoot 'scripts/lib/Android-PlayBundle.ps1')
 
 $passed = 0
 function Assert-True {
@@ -31,6 +32,20 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
 
 try {
     Write-Host "Running Release Management Test Suite in: $sandbox"
+    $playManifest = @'
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="in.struzon.quirewise"
+    android:versionCode="13" android:versionName="1.3.0">
+  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36"/>
+  <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
+  <application android:allowBackup="false"/>
+</manifest>
+'@
+    Assert-PlayBundleManifest -Manifest $playManifest -Version '1.3.0' -VersionCode 13
+    Assert-Throws { Assert-PlayBundleManifest -Manifest ($playManifest.Replace('targetSdkVersion="36"', 'targetSdkVersion="35"')) -Version '1.3.0' -VersionCode 13 } 'Play bundle rejects an outdated target SDK'
+    Assert-Throws { Assert-PlayBundleManifest -Manifest ($playManifest.Replace('android.permission.USE_BIOMETRIC', 'android.permission.INTERNET')) -Version '1.3.0' -VersionCode 13 } 'Play bundle rejects the INTERNET permission'
+    Assert-Throws { Assert-PlayBundleManifest -Manifest ($playManifest.Replace('android:allowBackup="false"', 'android:debuggable="true" android:allowBackup="false"')) -Version '1.3.0' -VersionCode 13 } 'Play bundle rejects debuggable builds'
+    Assert-Throws { Assert-PlayBundleManifest -Manifest $playManifest -Version '1.3.0' -VersionCode 14 } 'Play bundle rejects mismatched version metadata'
+
     $relRoot = Initialize-ReleaseDirectories -RootDir $sandbox
     Assert-True (Test-Path -LiteralPath (Join-Path $relRoot 'desktop')) 'Releases desktop dir initialized'
     Assert-True (Test-Path -LiteralPath (Join-Path $relRoot 'mobile')) 'Releases mobile dir initialized'

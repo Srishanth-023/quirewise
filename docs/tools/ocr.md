@@ -25,7 +25,9 @@ Each page is rendered by PDFium and read by Tesseract. For a PDF, Tesseract writ
 
 ## Behavior and limits
 
-- Needs the Tesseract component and the language data (Settings, Components). A missing language is named before any work starts.
+On Android, choose a PDF or a JPEG, PNG, WebP or TIFF image in OCR Recognition. The bundled ML Kit recognizer reads Latin-script text offline and requires no language download. On Windows, OCR uses Tesseract.
+
+- On Windows, install the Tesseract component and the language data in Settings, Components. A missing language is named before any work starts.
 - When every chosen page already has text and the output is a PDF, the result is a copy of the document as it is, which is already searchable.
 - Text output uses the page's own text for pages that have it, and reads the others.
 - Accuracy depends on the scan: 300 dpi and straight pages read best. Handwriting is not recognized.

@@ -9,6 +9,7 @@
 .EXAMPLE
   .\scripts\build-mobile.ps1
   .\scripts\build-mobile.ps1 -Version "1.2.1" -Format All -NonInteractive
+  .\scripts\build-mobile.ps1 -PlayStore -Version "1.3.0" -Rebuild -NonInteractive
 #>
 [CmdletBinding()]
 param(
@@ -17,6 +18,7 @@ param(
     [string]$Format = 'All',
     [ValidateSet('Release', 'Debug')]
     [string]$Configuration = 'Release',
+    [switch]$PlayStore,
     [switch]$Rebuild,
     [switch]$Clean,
     [switch]$SkipChecks,
@@ -40,8 +42,18 @@ if ($Help) {
     exit 0
 }
 
+if ($PlayStore) {
+    if ($Configuration -ne 'Release' -or $AllowDebugSigning -or
+        ($PSBoundParameters.ContainsKey('Format') -and $Format -ne 'Aab')) {
+        throw '-PlayStore requires a release AAB and release signing.'
+    }
+    $Format = 'Aab'
+    $RequireSigning = $true
+}
+
 . (Join-Path $PSScriptRoot 'lib/Release-Common.ps1')
 . (Join-Path $PSScriptRoot 'lib/Android-Signing.ps1')
+. (Join-Path $PSScriptRoot 'lib/Android-PlayBundle.ps1')
 
 $root = Get-QuirewiseRepoRoot -StartDir $PSScriptRoot
 $releasesRoot = Initialize-ReleaseDirectories -RootDir $root -ReleasesRoot $ReleasesDir
@@ -136,6 +148,14 @@ try {
     }
     if ($env:JAVA_HOME -and -not (Test-Path -LiteralPath (Join-Path $env:JAVA_HOME 'bin/java.exe') -PathType Leaf)) {
         $env:JAVA_HOME = $null
+    }
+    if ($PlayStore) {
+        $java = if ($env:JAVA_HOME) { Join-Path $env:JAVA_HOME 'bin/java.exe' } else { (Get-Command java -CommandType Application).Source }
+        $jarsigner = Join-Path (Split-Path -Parent $java) 'jarsigner.exe'
+        if (-not (Test-Path -LiteralPath $jarsigner -PathType Leaf)) {
+            throw '-PlayStore needs JAVA_HOME to point to a JDK with jarsigner.'
+        }
+        $bundletool = Get-PlayBundletool -Root $root
     }
 
     if ($Configuration -eq 'Debug') {
@@ -357,6 +377,10 @@ try {
                 } finally {
                     $zip.Dispose()
                 }
+            } elseif ($PlayStore) {
+                Assert-AndroidPlayBundle -Path $art -Bundletool $bundletool -Java $java -Jarsigner $jarsigner `
+                    -Readelf $readelf -ScratchDir $tmpVerify -Version $selectedVersion -VersionCode $nextVersionCode
+                Write-BuildLogLine -LogPath $logPath -Message 'Verified Play bundle signature, manifest, supported ABIs and 16 KB alignment.'
             } elseif ($art.EndsWith('.aab')) {
                 $zip = [System.IO.Compression.ZipFile]::OpenRead($art)
                 try {

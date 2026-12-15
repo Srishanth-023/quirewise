@@ -32,11 +32,13 @@ pub struct MobileServices {
     pub queries: Arc<QueryService>,
 }
 
-/// Builds a `ToolRegistry` backed by `ToolDeps::unavailable()` for schema inspection and pure
-/// input validation in the main app process (never loads `libpdfium.so` or parses PDFs).
+/// Builds a registry for schema inspection and preflight validation in the main app process.
+/// The Android OCR adapter exposes bundled language metadata without loading PDFium or invoking OCR.
 pub fn build_mobile_registry_only() -> Result<ToolRegistry, AppError> {
     let mut registry = ToolRegistry::new();
-    register_all(&mut registry, &ToolDeps::unavailable())?;
+    let mut deps = ToolDeps::unavailable();
+    deps.ocr = Arc::new(crate::ocr_android::AndroidOcrEngine);
+    register_all(&mut registry, &deps)?;
     Ok(registry)
 }
 
@@ -126,4 +128,26 @@ pub fn build_mobile_worker_services(
     );
 
     Ok(MobileServices { runner, queries })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::api::validate_tool_request_json;
+
+    #[test]
+    fn regression_android_ocr_passes_preflight_without_loading_pdfium() {
+        let _host = crate::ocr_android::install_ocr_host(Arc::new(|_| {
+            Err(AppError::internal("OCR must not run during validation"))
+        }));
+        let result = validate_tool_request_json(
+            r#""ocr""#.to_owned(),
+            r#"{"tool":"ocr"}"#.to_owned(),
+            r#"[{"path":"scan.pdf","page_count":1}]"#.to_owned(),
+        )
+        .unwrap();
+        let response: serde_json::Value = serde_json::from_str(&result).unwrap();
+        assert_eq!(response["valid"], true, "{response}");
+        assert_eq!(response["total_units"], 1);
+    }
 }

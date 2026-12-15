@@ -20,8 +20,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       eyebrow: 'PRIVACY BY DESIGN',
       title: 'Every document stays on your device',
       body:
-          'Quirewise processes PDFs strictly offline inside an isolated Android sandbox process. '
-          'No telemetry, no accounts, and zero cloud uploads.',
+          'Quirewise processes PDFs offline and keeps them on your device. '
+          'You choose when to save or share a file.',
     ),
     _OnboardingSlide(
       icon: Icons.layers_outlined,

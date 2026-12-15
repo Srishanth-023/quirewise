@@ -5,6 +5,7 @@ import 'package:local_auth/local_auth.dart';
 import 'screens/canvas_editor_screen.dart';
 import 'screens/home_shell.dart';
 import 'screens/onboarding_screen.dart';
+import 'screens/privacy_policy_screen.dart';
 import 'screens/recipes_screen.dart';
 import 'screens/tool_execution_screen.dart';
 import 'screens/viewer_screen.dart';
@@ -67,6 +68,10 @@ class _QuirewiseMobileAppState extends ConsumerState<QuirewiseMobileApp>
         GoRoute(
           path: '/recipes',
           builder: (context, state) => const RecipesScreen(),
+        ),
+        GoRoute(
+          path: '/privacy-policy',
+          builder: (context, state) => const PrivacyPolicyScreen(),
         ),
       ],
     );

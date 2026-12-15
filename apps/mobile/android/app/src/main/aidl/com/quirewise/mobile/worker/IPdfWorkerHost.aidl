@@ -4,5 +4,5 @@ import android.os.ParcelFileDescriptor;
 
 interface IPdfWorkerHost {
     ParcelFileDescriptor openOutputSlot(String fileName);
-    String recognizePng(in byte[] pngBytes);
+    String recognizePng(in ParcelFileDescriptor png);
 }

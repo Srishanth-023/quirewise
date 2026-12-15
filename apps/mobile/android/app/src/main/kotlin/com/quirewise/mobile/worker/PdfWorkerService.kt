@@ -5,6 +5,8 @@ import android.content.Intent
 import android.os.IBinder
 import android.os.ParcelFileDescriptor
 import androidx.annotation.Keep
+import java.io.IOException
+import kotlin.concurrent.thread
 
 class PdfWorkerService : Service() {
 
@@ -27,8 +29,27 @@ class PdfWorkerService : Service() {
         @Keep
         @Suppress("unused")
         fun recognizePng(pngBytes: ByteArray): String {
-            return runCatching { host.recognizePng(pngBytes) }.getOrNull()
-                ?: """{"ok":false,"error":"OCR host bridge unavailable"}"""
+            return runCatching {
+                val (readEnd, writeEnd) = ParcelFileDescriptor.createPipe()
+                readEnd.use {
+                    try {
+                        // Binder carries the descriptor. The rendered page can exceed its buffer.
+                        thread(name = "quirewise-ocr-pipe") {
+                            try {
+                                ParcelFileDescriptor.AutoCloseOutputStream(writeEnd).use { output ->
+                                    output.write(pngBytes)
+                                }
+                            } catch (_: IOException) {
+                                // The reader can close early if decoding or the host fails.
+                            }
+                        }
+                    } catch (e: RuntimeException) {
+                        writeEnd.close()
+                        throw e
+                    }
+                    host.recognizePng(readEnd)
+                }
+            }.getOrNull() ?: """{"ok":false,"error":"Could not send the rendered page to Android OCR."}"""
         }
     }
 

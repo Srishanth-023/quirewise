@@ -2,9 +2,12 @@
 
 ## Android
 
-For a fresh install, use the regular release APK. To update an existing Quirewise 1.0.0 or 1.1.0 install, open the APK ending in `-legacy-upgrade.apk` and tap **Update**. Keep Quirewise installed to preserve its app data. The early releases used a development signing certificate, so Android rejects the regular 1.3.0 APK as an update to those versions.
+Download the APK on your phone and open it from **Files → Downloads**. If Android asks, allow **Install unknown apps** for the Files app and reopen the APK. Tap **Install** or **Update**.
 
-On Android 9 and later, the upgrade APK switches the installation to the release certificate. Subsequent regular APKs signed with that certificate can update it. On Android 8 and 8.1, installations from 1.0.0 or 1.1.0 continue to need the legacy upgrade APK for each update. Installations that started with the regular 1.3.0 APK can continue using regular release APKs.
+- For a fresh install or an update to a release-signed build, choose the regular universal APK. It supports Android 8 and later on ARM64 and x86-64 devices.
+- To update a Quirewise 1.0.0, 1.1.0 or 1.2.0 build signed with the original development certificate, use the APK ending in `-legacy-upgrade.apk`. Keep the existing app installed to preserve its data.
+
+On Android 9 and later, the upgrade APK switches the installation to the release certificate. Subsequent regular APKs signed with that certificate can update it. On Android 8 and 8.1, installations signed with the original development certificate continue to need the legacy upgrade APK for each update.
 
 Rebuild both APKs with the mobile build script.
 
@@ -13,6 +16,10 @@ Rebuild both APKs with the mobile build script.
 ```
 
 The builder reads the release credentials from `apps/mobile/android/key.properties`. When the APK uses Quirewise's release certificate, the script generates the legacy upgrade APK alongside the regular APK. It uses the original Android development keystore from `$env:USERPROFILE\.android\debug.keystore` by default. Use `-LegacyKeystore` if you keep the original keystore elsewhere, or `-SkipLegacyUpgrade` to build the regular APK only.
+
+Use `-Format All` to prepare the universal APK, the legacy upgrade APK and the Android App Bundle for distribution. For direct downloads, attach the two APKs from the same build to the release with their SHA-256 checksums. For Google Play, submit the AAB and configure Play App Signing for the existing package, `in.struzon.quirewise`. To support installs as Android expands developer verification, register the package and release signing certificate in [Android Developer Console](https://developer.android.com/developer-verification/guides/android-developer-console) or Play Console.
+
+Use `-PlayStore` to build and verify the signed Play release AAB. The [Android release plan](../mobile/PLAY_STORE_RELEASE_PLAN.md) covers the app-side checks.
 
 ## Windows
 

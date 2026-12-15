@@ -11,5 +11,9 @@
 -keepclasseswithmembers class * {
     native <methods>;
 }
+# ML Kit discovers these registrars from manifest metadata and calls their no-arg constructors.
+-keep class com.google.mlkit.** implements com.google.firebase.components.ComponentRegistrar {
+    <init>();
+}
 -dontwarn com.sun.jna.**
 -dontwarn java.awt.**

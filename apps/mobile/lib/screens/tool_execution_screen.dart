@@ -63,6 +63,13 @@ class _ToolExecutionScreenState extends ConsumerState<ToolExecutionScreen> {
           'image/webp',
           'image/tiff',
         ],
+      'ocr' => const [
+          'application/pdf',
+          'image/jpeg',
+          'image/png',
+          'image/webp',
+          'image/tiff',
+        ],
       'tiff-to-pdf' => const ['image/tiff', 'image/*'],
       'html-to-pdf' => const ['text/html'],
       _ => const ['application/pdf'],
@@ -72,6 +79,7 @@ class _ToolExecutionScreenState extends ConsumerState<ToolExecutionScreen> {
   String _pickLabelForTool(ToolEntry tool) {
     return switch (tool.id) {
       'images-to-pdf' || 'scan-to-pdf' => 'Add Images',
+      'ocr' => 'Choose PDF or image',
       'tiff-to-pdf' => 'Add TIFFs',
       'html-to-pdf' => 'Choose HTML',
       _ => tool.isMultiFile ? 'Add PDFs' : 'Choose PDF',
@@ -305,7 +313,9 @@ class _ToolExecutionScreenState extends ConsumerState<ToolExecutionScreen> {
                         child: Text(
                           tool.isMultiFile
                               ? 'Add two or more PDFs to combine them in order.'
-                              : 'Choose a PDF to process safely in the isolated worker.',
+                              : tool.id == 'ocr'
+                                  ? 'Choose a PDF or image to recognize text.'
+                                  : 'Choose a PDF to process safely in the isolated worker.',
                           style: theme.textTheme.bodySmall?.copyWith(color: c.textMuted),
                         ),
                       )

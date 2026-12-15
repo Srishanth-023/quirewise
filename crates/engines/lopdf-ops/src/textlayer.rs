@@ -203,9 +203,7 @@ pub fn write_invisible_text_page(
     );
     let catalog = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages });
     doc.trailer.set("Root", catalog);
-    doc.save(dest)
-        .map_err(|e| AppError::from_io("write the OCR text layer", &e))?;
-    Ok(())
+    crate::save_doc(&mut doc, dest).map_err(|e| AppError::from_io("write the OCR text layer", &e))
 }
 
 #[cfg(test)]

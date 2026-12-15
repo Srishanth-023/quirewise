@@ -12,6 +12,11 @@ import 'package:quirewise_mobile/theme/ink_paper_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class FakeQuirewisePlatform implements QuirewisePlatform {
+  FakeQuirewisePlatform({this.includeOcr = false});
+
+  final bool includeOcr;
+  List<String>? lastPickedMimeTypes;
+
   final Map<String, dynamic> _settings = {
     'version': 2,
     'theme': 'system',
@@ -22,9 +27,9 @@ class FakeQuirewisePlatform implements QuirewisePlatform {
 
   @override
   Future<MobileBootstrapInfo> initPlatform() async {
-    return const MobileBootstrapInfo(
-      version: '0.1.0',
-      toolCount: 3,
+    return MobileBootstrapInfo(
+      version: '1.3.0',
+      toolCount: includeOcr ? 4 : 3,
       stageDir: '/tmp/stage',
       inputsDir: '/tmp/inputs',
       filesDir: '/tmp/files',
@@ -66,6 +71,16 @@ class FakeQuirewisePlatform implements QuirewisePlatform {
         },
         'availability': {'id': 'rotate', 'status': 'available'},
       }),
+      if (includeOcr) ToolEntry.fromJson({
+        'descriptor': {
+          'id': 'ocr',
+          'group': 'optimize',
+          'label': 'ocr',
+          'input_mode': 'each-file',
+          'options_schema': {'type': 'object', 'properties': {}},
+        },
+        'availability': {'id': 'ocr', 'status': 'available'},
+      }),
       ToolEntry.fromJson({
         'descriptor': {
           'id': 'word-to-pdf',
@@ -91,6 +106,7 @@ class FakeQuirewisePlatform implements QuirewisePlatform {
     bool allowMultiple = true,
     List<String> mimeTypes = const ['application/pdf'],
   }) async {
+    lastPickedMimeTypes = mimeTypes;
     return const [
       PickedDocument(path: '/tmp/inputs/a.pdf', name: 'a.pdf', sizeBytes: 2048),
       PickedDocument(path: '/tmp/inputs/b.pdf', name: 'b.pdf', sizeBytes: 4096),
@@ -353,6 +369,89 @@ void main() {
     await tester.tap(find.text('Save to Downloads'));
     await tester.pumpAndSettle();
     expect(find.text('Saved'), findsOneWidget);
+  });
+
+  testWidgets('regression_ocr_picker_accepts_pdfs_and_images', (tester) async {
+    SharedPreferences.setMockInitialValues({'quirewise.onboarding_seen.v1': true});
+    final platform = FakeQuirewisePlatform(includeOcr: true);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [platformProvider.overrideWithValue(platform)],
+        child: const QuirewiseMobileApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.grid_view_outlined));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OCR Recognition'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Choose PDF or image'));
+    await tester.pumpAndSettle();
+    expect(platform.lastPickedMimeTypes, containsAll(['application/pdf', 'image/png', 'image/jpeg']));
+  });
+
+  testWidgets('regression_settings_shows_the_installed_version', (tester) async {
+    SharedPreferences.setMockInitialValues({'quirewise.onboarding_seen.v1': true});
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [platformProvider.overrideWithValue(FakeQuirewisePlatform())],
+        child: const QuirewiseMobileApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.settings_outlined));
+    await tester.pumpAndSettle();
+    final version = find.text('Version 1.3.0  |  3 registered capabilities');
+    await tester.scrollUntilVisible(
+      version,
+      220,
+      scrollable: find.descendant(
+        of: find.byType(CustomScrollView),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is Scrollable && widget.axisDirection == AxisDirection.down,
+        ),
+      ).first,
+    );
+    expect(version, findsOneWidget);
+  });
+
+  testWidgets('Android privacy policy is available offline from Settings',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({'quirewise.onboarding_seen.v1': true});
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          platformProvider.overrideWithValue(FakeQuirewisePlatform()),
+        ],
+        child: const QuirewiseMobileApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.settings_outlined));
+    await tester.pumpAndSettle();
+    final policy = find.text('Privacy policy');
+    await tester.scrollUntilVisible(
+      policy,
+      220,
+      scrollable: find.descendant(
+        of: find.byType(CustomScrollView),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is Scrollable &&
+              widget.axisDirection == AxisDirection.down,
+        ),
+      ).first,
+    );
+    await tester.ensureVisible(policy);
+    await tester.pumpAndSettle();
+    await tester.tap(policy);
+    await tester.pumpAndSettle();
+    expect(find.text('Quirewise for Android privacy policy'), findsOneWidget);
+    expect(find.text('Documents and photos'), findsOneWidget);
+    expect(
+      tester.widgetList<SelectableText>(find.byType(SelectableText))
+          .any((paragraph) => paragraph.data?.contains('Google') ?? false),
+      isTrue,
+    );
   });
 
   test('inferMimeType maps desktop and mobile export formats cleanly', () {

@@ -4,6 +4,11 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Fixed
+
+- Android OCR validates against its bundled recognizer, sends rendered pages through a pipe, and writes searchable PDF layers in the isolated worker's virtual filesystem. Release builds preserve the constructors ML Kit needs at startup. The OCR picker accepts PDFs and images.
+- Android Settings displays the installed APK version.
+
 ### Security and release hygiene (2026-12-10)
 
 - Android release builds no longer fall back to the debug key: packaging fails without `key.properties`, unless an internal build asks for it (`-AllowDebugSigning` or `QUIREWISE_ALLOW_DEBUG_SIGNING=1`).
@@ -15,6 +20,7 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ### Added
 
+- Android Settings includes an offline privacy policy. The mobile builder can verify and package a signed Google Play App Bundle with `-PlayStore`.
 - Phase 13, part 2: Explorer menu, portable mode, installer wiring, i18n and accessibility checks, speed budgets. Settings, Explorer menu adds a Quirewise submenu (up to five tools you choose) and "Open with Quirewise" to the right-click menu of PDF files for the current user only, and removes it again; a second start hands its files to the open window (single instance), and `quirewise.exe --tool <id> -- files` is the command line of an entry. The installer now carries the worker and the PDF engines (`scripts/package/stage-installer.ps1`, `tauri.bundle.conf.json`), removes the Explorer menu when uninstalled, and `scripts/package/make-portable.ps1` builds the portable zip. Layouts use logical CSS properties (a lint rule keeps it so) and numbers follow the language. Axe runs on the Recipes screen too, and `crates/worker/tests/perf.rs` measures the merge and first-thumbnail budgets. Adds `domain::explorer`, `infrastructure::explorer` (reg.exe writer), ADR-0012 and `docs/guides/installation.md`.
 - Phase 13, part 1: Recipes (Appendix A row 58). Chain tools into a recipe, save it, rename it, export and import it as a JSON file, and run it on chosen files or a whole folder (sub-folders optional, links never followed). Each file runs through every step in order, one status line per file names the failing step, retry failed and cancel work as for one tool. Adds `domain::recipe` (chain rules and the export format), `application::recipe` (the list and the chained run through the normal unit runner), recipe support in the batch queue, `qw recipe`, a Recipes screen with one option form per step and the recipes in the command palette, `docs/tools/recipes.md` and ADR-0011.
 - Phase 12: local AI (Appendix A rows 12, 56 and 57, and the AI parts of rows 29 and 54). Smart Split proposes where parts start from an instruction in your own words, shows them, and makes exactly what you checked. AI Summarizer writes a short, medium or long summary in about 36 languages as a PDF or Markdown. Translate PDF translates each block of text and writes it where the text was (the old text is removed from the page), or as flowing text. Redact can add the personal details the model finds to its words, and PDF to Markdown can tidy its prose. The model runs on this computer: the llama.cpp server (MIT) as an on-demand component with model files whose license is shown before they download, or an Ollama server on the loopback address after consent. Off by default. Adds the `ai-llamacpp` engine (OpenAI-compatible chat over loopback, streamed and cancellable, server started outside the worker caps in a job of its own), Unicode text in PDFs with installed fonts (composite fonts with a map back to characters), a text-document writer, `scripts/fetch/fetch-llama.ps1`, ADR-0010 and the docs `docs/tools/smart-split.md`, `ai-summarizer.md` and `translate-pdf.md`.

@@ -1,5 +1,10 @@
 {
-  "_comment": "Pinned native binaries. SHA-256 values come from the digests GitHub publishes for each release asset and are re-verified on every fetch.",
+  "_comment": "Pinned build tools and native binaries. SHA-256 values come from the published asset digests and are re-verified on every fetch.",
+  "bundletool": {
+    "version": "1.18.3",
+    "url": "https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar",
+    "sha256": "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29"
+  },
   "pdfium": {
     "version": "chromium/8100",
     "x64": {
