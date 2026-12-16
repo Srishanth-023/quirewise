@@ -6,6 +6,7 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ### Fixed
 
+- The standalone Android privacy page uses system colors so it passes the repository's visual lint and desktop release checks.
 - Android OCR validates against its bundled recognizer, sends rendered pages through a pipe, and writes searchable PDF layers in the isolated worker's virtual filesystem. Release builds preserve the constructors ML Kit needs at startup. The OCR picker accepts PDFs and images.
 - Android Settings displays the installed APK version.
 
