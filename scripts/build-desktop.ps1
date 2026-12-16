@@ -316,6 +316,7 @@ try {
                 $dbgApp = if (Test-Path -LiteralPath $dbgDesktop) { $dbgDesktop } else { $dbgMain }
                 Copy-Item -LiteralPath $dbgApp -Destination (Join-Path $pFolder 'quirewise.exe')
                 Copy-Item -LiteralPath (Join-Path $root "target/$triple/debug/quirewise-worker.exe") -Destination (Join-Path $pFolder 'quirewise-worker.exe')
+                Copy-Item -LiteralPath (Join-Path $desktopDir 'src-tauri/staging/vcruntime140.dll') -Destination $pFolder
                 Copy-Item -LiteralPath (Join-Path $desktopDir 'src-tauri/staging/native') -Destination (Join-Path $pFolder 'native') -Recurse
                 if ($signingConfigured) {
                     $portableExecutables = @('quirewise.exe', 'quirewise-worker.exe' | ForEach-Object { Join-Path $pFolder $_ })

@@ -5,7 +5,12 @@ import com.quirewise.mobile.worker.IPdfWorkerHost;
 
 interface IPdfWorkerService {
     String pingWorker(String nativeLibDir);
-    String runQueryFd(String queryJson, in ParcelFileDescriptor inputFd, String inputName);
+    void runQueryFd(
+        String queryJson,
+        in ParcelFileDescriptor inputFd,
+        String inputName,
+        in ParcelFileDescriptor resultFd
+    );
     String runUnitFds(
         String unitJson,
         in ParcelFileDescriptor[] inputFds,

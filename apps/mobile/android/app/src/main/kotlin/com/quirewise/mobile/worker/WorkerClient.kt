@@ -23,6 +23,10 @@ import java.util.concurrent.TimeoutException
 
 class WorkerClient(private val context: Context) {
 
+    private companion object {
+        const val MAX_QUERY_RESPONSE_BYTES = 32L * 1024L * 1024L
+    }
+
     private val lock = Any()
     @Volatile
     private var service: IPdfWorkerService? = null
@@ -116,10 +120,23 @@ class WorkerClient(private val context: Context) {
         if (!file.isFile) {
             return """{"ok":false,"error":{"code":"QW-PATH-DENIED","message":"Input file not found."}}"""
         }
-        return withRetry { svc ->
-            ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
-                svc.runQueryFd(queryJson, pfd, file.name)
+        // A detailed preview can exceed Binder's transaction buffer.
+        val result = File.createTempFile("query-", ".json", context.cacheDir)
+        try {
+            withRetry { svc ->
+                ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { input ->
+                    val flags = ParcelFileDescriptor.MODE_WRITE_ONLY or ParcelFileDescriptor.MODE_TRUNCATE
+                    ParcelFileDescriptor.open(result, flags).use { output ->
+                        svc.runQueryFd(queryJson, input, file.name, output)
+                    }
+                }
             }
+            if (result.length() > MAX_QUERY_RESPONSE_BYTES) {
+                return """{"ok":false,"error":{"code":"QW-PDF-LIMIT-EXCEEDED","message":"Worker response is too large."}}"""
+            }
+            return result.readText()
+        } finally {
+            result.delete()
         }
     }
 

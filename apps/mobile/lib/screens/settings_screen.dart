@@ -91,15 +91,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               Card(
                 child: Column(
                   children: [
-                    SwitchListTile(
-                      title: const Text('Auto-save outputs to Downloads'),
-                      subtitle: const Text(
-                        'Off by default. When off, results stage for review before downloading.',
+                    if (state.directDownloads) ...[
+                      SwitchListTile(
+                        title: const Text('Auto-save outputs to Downloads'),
+                        subtitle: const Text(
+                          'Off by default. When off, results stage for review before downloading.',
+                        ),
+                        value: state.autoDownload,
+                        onChanged: (v) => controller.updateSettings({'auto_download': v}),
                       ),
-                      value: state.autoDownload,
-                      onChanged: (v) => controller.updateSettings({'auto_download': v}),
-                    ),
-                    const Divider(height: 1),
+                      const Divider(height: 1),
+                    ],
                     SwitchListTile(
                       title: const Text('Remember recent files'),
                       subtitle: const Text('Keep a local list of recently opened documents.'),

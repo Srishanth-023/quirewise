@@ -20,6 +20,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+. (Join-Path $root 'scripts/lib/Desktop-Runtime.ps1')
 $arch = if ($Target -like 'aarch64*') { 'arm64' } else { 'x64' }
 $stage = Join-Path $root 'apps/desktop/src-tauri/staging'
 $config = Get-Content -Raw -LiteralPath (Join-Path $root 'apps/desktop/src-tauri/tauri.conf.json') | ConvertFrom-Json
@@ -52,6 +53,8 @@ if (Test-Path -LiteralPath $stage) {
 $null = New-Item -ItemType Directory -Force $stage, "$stage/native/pdfium", "$stage/native/qpdf"
 
 Copy-Item $worker (Join-Path $stage "quirewise-worker-$Target.exe")
+# The worker imports this DLL before it can load the bundled engines.
+Copy-DesktopRuntime -Source $qpdfBin -Destination $stage -Files @('vcruntime140.dll')
 Copy-Item -LiteralPath $releaseNotes -Destination (Join-Path $stage 'Release Notes.md')
 Copy-Item (Join-Path $pdfium 'bin/pdfium.dll') "$stage/native/pdfium/"
 foreach ($license in 'LICENSE', 'licenses') {
@@ -67,11 +70,20 @@ Get-ChildItem $qpdfBin -File |
 # Tesseract runs as a separate program, so when no native arm64 build exists the x64 build is
 # used; Windows on Arm runs it through its x64 emulation (slower, same results).
 $tesseractDir = Join-Path $root "vendor/tesseract/$arch"
+$ocrArch = $arch
+$ocrRuntimeSource = $qpdfBin
 if (-not (Test-Path -LiteralPath (Join-Path $tesseractDir 'tesseract.exe') -PathType Leaf)) {
     $x64Dir = Join-Path $root 'vendor/tesseract/x64'
     if ($arch -eq 'arm64' -and (Test-Path -LiteralPath (Join-Path $x64Dir 'tesseract.exe') -PathType Leaf)) {
         Write-Warning 'No native arm64 Tesseract: staging the x64 build, which runs under emulation.'
         $tesseractDir = $x64Dir
+        $ocrArch = 'x64'
+        $ocrRuntimePackage = Get-ChildItem (Join-Path $root 'vendor/qpdf/x64') -Directory -ErrorAction SilentlyContinue | Select-Object -First 1
+        if (!$ocrRuntimePackage) {
+            & (Join-Path $root 'scripts/fetch/fetch-qpdf.ps1') -Arch x64
+            $ocrRuntimePackage = Get-ChildItem (Join-Path $root 'vendor/qpdf/x64') -Directory | Select-Object -First 1
+        }
+        $ocrRuntimeSource = Join-Path $ocrRuntimePackage.FullName 'bin'
     } else {
         throw "Tesseract is missing for $arch. Run scripts/fetch/build-tesseract.ps1 and scripts/fetch/fetch-tessdata.ps1."
     }
@@ -84,10 +96,15 @@ $null = New-Item -ItemType Directory -Force "$stage/native/tesseract"
 # Every library stays: tesseract.exe imports libcurl.dll, and without it the program does not start.
 Get-ChildItem -LiteralPath $tesseractDir -File | Copy-Item -Destination "$stage/native/tesseract/"
 Copy-Item -LiteralPath $tessdataSrc -Destination "$stage/native/tesseract/tessdata" -Recurse
-# Starts the staged program, so a missing library fails the build instead of the person's first scan.
-$listing = & "$stage/native/tesseract/tesseract.exe" --list-langs 2>&1 | Out-String
-if ($LASTEXITCODE -ne 0 -or $listing -notmatch '(?m)^eng\s*$') {
-    throw "The staged Tesseract does not start or does not list English (exit $LASTEXITCODE): $listing"
+Copy-DesktopRuntime -Source $ocrRuntimeSource -Destination "$stage/native/tesseract" -Files @(
+    'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll'
+)
+# Run the staged engine when the build host can execute its architecture.
+if ($ocrArch -eq 'x64' -or [Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq 'Arm64') {
+    $listing = & "$stage/native/tesseract/tesseract.exe" --list-langs 2>&1 | Out-String
+    if ($LASTEXITCODE -ne 0 -or $listing -notmatch '(?m)^eng\s*$') {
+        throw "The staged Tesseract does not start or does not list English (exit $LASTEXITCODE): $listing"
+    }
 }
 
 $bytes = (Get-ChildItem $stage -Recurse -File | Measure-Object Length -Sum).Sum

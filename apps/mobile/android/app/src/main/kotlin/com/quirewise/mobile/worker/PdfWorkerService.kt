@@ -75,23 +75,22 @@ class PdfWorkerService : Service() {
             queryJson: String,
             inputFd: ParcelFileDescriptor?,
             inputName: String?,
-        ): String {
-            if (inputFd == null) {
-                return """{"ok":false,"error":{"code":"QW-PATH-DENIED","message":"Missing input descriptor."}}"""
-            }
-            return try {
-                val initErr = ensureInitialized(null)
-                if (initErr != null) {
-                    initErr
-                } else {
-                    PdfWorkerNative.nativeRunQueryFd(
-                        queryJson,
-                        inputFd.fd,
-                        inputName ?: "document.pdf",
-                    )
+            resultFd: ParcelFileDescriptor?,
+        ) {
+            inputFd.use { input ->
+                val target = requireNotNull(resultFd)
+                ParcelFileDescriptor.AutoCloseOutputStream(target).bufferedWriter().use { output ->
+                    val response = if (input == null) {
+                        """{"ok":false,"error":{"code":"QW-PATH-DENIED","message":"Missing input descriptor."}}"""
+                    } else {
+                        ensureInitialized(null) ?: PdfWorkerNative.nativeRunQueryFd(
+                            queryJson,
+                            input.fd,
+                            inputName ?: "document.pdf",
+                        )
+                    }
+                    output.write(response)
                 }
-            } finally {
-                runCatching { inputFd.close() }
             }
         }
 

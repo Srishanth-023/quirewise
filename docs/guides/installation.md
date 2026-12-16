@@ -9,6 +9,8 @@ Download the APK on your phone and open it from **Files → Downloads**. If Andr
 
 On Android 9 and later, the upgrade APK switches the installation to the release certificate. Subsequent regular APKs signed with that certificate can update it. On Android 8 and 8.1, installations signed with the original development certificate continue to need the legacy upgrade APK for each update.
 
+On Android 8 and 9, use **Save As** to save an output to Downloads or another folder. Android 10 and later also support **Save to Downloads** and automatic saving.
+
 Rebuild both APKs with the mobile build script.
 
 ```powershell
@@ -30,6 +32,8 @@ Build the MSI or portable ZIP with the desktop build script.
 ```
 
 Choose `-Architecture arm64` for Windows on ARM or `-Bundles Portable` for the portable ZIP. The builder writes the artifacts and release notes under `releases/desktop/`. Remove the Explorer menu from Settings before uninstalling the MSI.
+
+The MSI and portable ZIP include the Visual C++ runtime used by the PDF worker and OCR. English OCR works offline after installation. ARM64 packages built with the x64 OCR engine require Windows 11 on Arm for x64 emulation.
 
 ## Portable mode
 

@@ -12,9 +12,10 @@ import 'package:quirewise_mobile/theme/ink_paper_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class FakeQuirewisePlatform implements QuirewisePlatform {
-  FakeQuirewisePlatform({this.includeOcr = false});
+  FakeQuirewisePlatform({this.includeOcr = false, this.directDownloads = true});
 
   final bool includeOcr;
+  final bool directDownloads;
   List<String>? lastPickedMimeTypes;
 
   final Map<String, dynamic> _settings = {
@@ -35,6 +36,7 @@ class FakeQuirewisePlatform implements QuirewisePlatform {
       filesDir: '/tmp/files',
       cacheDir: '/tmp/cache',
       nativeLibDir: '/tmp/lib',
+      directDownloads: directDownloads,
     );
   }
 
@@ -388,6 +390,33 @@ void main() {
     await tester.tap(find.text('Choose PDF or image'));
     await tester.pumpAndSettle();
     expect(platform.lastPickedMimeTypes, containsAll(['application/pdf', 'image/png', 'image/jpeg']));
+  });
+
+  testWidgets('regression_legacy_android_saves_through_the_picker', (tester) async {
+    SharedPreferences.setMockInitialValues({'quirewise.onboarding_seen.v1': true});
+    final platform = FakeQuirewisePlatform(directDownloads: false);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [platformProvider.overrideWithValue(platform)],
+        child: const QuirewiseMobileApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.grid_view_outlined));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Merge'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add PDFs'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Run Merge'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Save to Downloads'), findsNothing);
+    await tester.ensureVisible(find.text('Save As'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save As'));
+    await tester.pumpAndSettle();
+    expect(find.text('Saved to chosen location'), findsOneWidget);
   });
 
   testWidgets('regression_settings_shows_the_installed_version', (tester) async {

@@ -8,6 +8,7 @@ Set-StrictMode -Version Latest
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 . (Join-Path $repoRoot 'scripts/lib/Release-Common.ps1')
 . (Join-Path $repoRoot 'scripts/lib/Android-PlayBundle.ps1')
+. (Join-Path $repoRoot 'scripts/lib/Desktop-Runtime.ps1')
 
 $passed = 0
 function Assert-True {
@@ -42,9 +43,38 @@ try {
 '@
     Assert-PlayBundleManifest -Manifest $playManifest -Version '1.3.0' -VersionCode 13
     Assert-Throws { Assert-PlayBundleManifest -Manifest ($playManifest.Replace('targetSdkVersion="36"', 'targetSdkVersion="35"')) -Version '1.3.0' -VersionCode 13 } 'Play bundle rejects an outdated target SDK'
+    Assert-Throws { Assert-PlayBundleManifest -Manifest ($playManifest.Replace('minSdkVersion="26"', 'minSdkVersion="32"')) -Version '1.3.0' -VersionCode 13 } 'Play bundle preserves Android 8 compatibility'
     Assert-Throws { Assert-PlayBundleManifest -Manifest ($playManifest.Replace('android.permission.USE_BIOMETRIC', 'android.permission.INTERNET')) -Version '1.3.0' -VersionCode 13 } 'Play bundle rejects the INTERNET permission'
     Assert-Throws { Assert-PlayBundleManifest -Manifest ($playManifest.Replace('android:allowBackup="false"', 'android:debuggable="true" android:allowBackup="false"')) -Version '1.3.0' -VersionCode 13 } 'Play bundle rejects debuggable builds'
     Assert-Throws { Assert-PlayBundleManifest -Manifest $playManifest -Version '1.3.0' -VersionCode 14 } 'Play bundle rejects mismatched version metadata'
+
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $sample = [IO.Compression.ZipFile]::Open((Join-Path $sandbox 'ocr.zip'), 'Create')
+    try {
+        foreach ($path in @(
+            'assets/mlkit-google-ocr-models/latin-model.tflite',
+            'lib/arm64-v8a/libmlkit_google_ocr_pipeline.so'
+        )) {
+            $stream = $sample.CreateEntry($path).Open()
+            try { $stream.WriteByte(1) } finally { $stream.Dispose() }
+        }
+        $null = $sample.CreateEntry('lib/x86_64/libmlkit_google_ocr_pipeline.so')
+    } finally { $sample.Dispose() }
+
+    $runtimeSource = Join-Path $sandbox 'pinned-runtime'
+    $runtimeStage = Join-Path $sandbox 'ocr-runtime'
+    $null = New-Item -ItemType Directory -Path $runtimeSource, $runtimeStage
+    $crt = @('msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll')
+    foreach ($file in $crt) { Set-Content -LiteralPath (Join-Path $runtimeSource $file) -Value $file }
+    Copy-DesktopRuntime -Source $runtimeSource -Destination $runtimeStage -Files $crt
+    Assert-True (@(Get-ChildItem -File -LiteralPath $runtimeStage).Count -eq $crt.Count) 'OCR staging includes the app-local runtime'
+    Assert-Throws { Copy-DesktopRuntime -Source $runtimeSource -Destination $runtimeStage -Files @('missing.dll') } 'Desktop staging rejects a missing app-local DLL'
+    $sample = [IO.Compression.ZipFile]::OpenRead((Join-Path $sandbox 'ocr.zip'))
+    try {
+        Assert-AndroidOfflineOcr -Zip $sample -Abis @('arm64-v8a')
+        Assert-Throws { Assert-AndroidOfflineOcr -Zip $sample -Abis @('arm64-v8a', 'x86_64') } 'Android release rejects an empty OCR pipeline for a supported ABI'
+        Assert-Throws { Assert-AndroidOfflineOcr -Zip $sample -Abis @('arm64-v8a') -Prefix 'base/' } 'Android release rejects missing bundled model assets'
+    } finally { $sample.Dispose() }
 
     $relRoot = Initialize-ReleaseDirectories -RootDir $sandbox
     Assert-True (Test-Path -LiteralPath (Join-Path $relRoot 'desktop')) 'Releases desktop dir initialized'

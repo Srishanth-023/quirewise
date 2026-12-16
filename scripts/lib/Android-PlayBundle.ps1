@@ -37,6 +37,9 @@ function Assert-PlayBundleManifest {
         throw "The Play bundle does not match in.struzon.quirewise version $Version ($VersionCode)."
     }
     $usesSdk = $root.SelectSingleNode('uses-sdk')
+    if (!$usesSdk -or $usesSdk.GetAttribute('minSdkVersion', $androidNs) -ne '26') {
+        throw 'The Play bundle must declare Android 8 (API 26) as its minimum.'
+    }
     $targetSdk = 0
     if (!$usesSdk -or ![int]::TryParse($usesSdk.GetAttribute('targetSdkVersion', $androidNs), [ref]$targetSdk) -or $targetSdk -lt 36) {
         throw 'The Play bundle must target Android API 36 or later.'
@@ -53,6 +56,22 @@ function Assert-PlayBundleManifest {
         $name = $permission.GetAttribute('name', $androidNs)
         if ($name -in $forbidden) {
             throw "The Play bundle requests forbidden permission '$name'."
+        }
+    }
+}
+
+function Assert-AndroidOfflineOcr {
+    param($Zip, [string[]]$Abis, [string]$Prefix = '')
+
+    $modelRoot = "${Prefix}assets/mlkit-google-ocr-models/"
+    $models = $Zip.Entries | Where-Object {
+        $_.Length -gt 0 -and $_.FullName.StartsWith($modelRoot)
+    } | Select-Object -First 1
+    if (!$models) { throw 'The Android package is missing the bundled offline OCR models.' }
+    foreach ($abi in $Abis) {
+        $pipeline = $Zip.GetEntry("${Prefix}lib/$abi/libmlkit_google_ocr_pipeline.so")
+        if (!$pipeline -or $pipeline.Length -eq 0) {
+            throw "The Android package is missing the offline OCR pipeline for $abi."
         }
     }
 }
@@ -88,6 +107,7 @@ function Assert-AndroidPlayBundle {
 
     $zip = [IO.Compression.ZipFile]::OpenRead($Path)
     try {
+        Assert-AndroidOfflineOcr -Zip $zip -Abis @('arm64-v8a', 'x86_64') -Prefix 'base/'
         $policy = $zip.GetEntry('base/assets/flutter_assets/assets/privacy_policy.md')
         if (!$policy -or $policy.Length -eq 0) {
             throw 'The Play bundle is missing the offline Android privacy policy.'

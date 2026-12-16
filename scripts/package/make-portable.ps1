@@ -45,6 +45,7 @@ $null = New-Item -ItemType Directory -Force $folder
 
 Copy-Item $app (Join-Path $folder 'quirewise.exe')
 Copy-Item $worker (Join-Path $folder 'quirewise-worker.exe')
+Copy-Item -LiteralPath (Join-Path $stage 'vcruntime140.dll') -Destination $folder
 if ($Sign) {
     $executables = @('quirewise.exe', 'quirewise-worker.exe' | ForEach-Object { Join-Path $folder $_ })
     & (Join-Path $root 'scripts/release/sign.ps1') -Path $executables

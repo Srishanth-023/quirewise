@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.security.keystore.KeyGenParameterSpec
@@ -84,6 +85,7 @@ class SafBridgePlugin(
                 result.success(
                     mapOf(
                         "versionName" to packageInfo.versionName,
+                        "directDownloads" to (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q),
                         "filesDir" to activity.filesDir.absolutePath,
                         "cacheDir" to activity.cacheDir.absolutePath,
                         "noBackupDir" to activity.noBackupFilesDir.absolutePath,
@@ -475,49 +477,40 @@ class SafBridgePlugin(
     }
 
     private fun saveFileToDownloads(source: File, wantedName: String): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            throw IllegalStateException("Use Save As to choose a location on this Android version.")
+        }
         if (!source.isFile) throw IllegalArgumentException("Output file no longer exists.")
         val safeName = sanitizeName(wantedName)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val resolver = activity.contentResolver
-            val values = ContentValues().apply {
-                put(MediaStore.Downloads.DISPLAY_NAME, safeName)
-                put(MediaStore.Downloads.MIME_TYPE, mimeTypeForName(safeName))
-                put(
-                    MediaStore.Downloads.RELATIVE_PATH,
-                    "${Environment.DIRECTORY_DOWNLOADS}/Quirewise",
-                )
-                put(MediaStore.Downloads.IS_PENDING, 1)
-            }
-            val itemUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                ?: throw IllegalStateException("MediaStore refused Downloads entry.")
-            try {
-                resolver.openOutputStream(itemUri)?.use { out ->
-                    source.inputStream().use { input -> input.copyTo(out) }
-                    out.flush()
-                } ?: throw IllegalStateException("Unable to write to Downloads stream.")
-                val finished = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
-                resolver.update(itemUri, finished, null, null)
-                return "Downloads/Quirewise/$safeName"
-            } catch (t: Throwable) {
-                resolver.delete(itemUri, null, null)
-                throw t
-            }
-        } else {
-            @Suppress("DEPRECATION")
-            val downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-            val destDir = File(downloads, "Quirewise").apply { mkdirs() }
-            var dest = File(destDir, safeName)
-            val dot = safeName.lastIndexOf('.')
-            val stem = if (dot > 0) safeName.substring(0, dot) else safeName
-            val ext = if (dot > 0) safeName.substring(dot) else ""
-            var n = 2
-            while (dest.exists()) {
-                dest = File(destDir, "$stem ($n)$ext")
-                n++
-            }
-            source.copyTo(dest, overwrite = false)
-            return dest.absolutePath
+        val resolver = activity.contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, safeName)
+            put(MediaStore.Downloads.MIME_TYPE, mimeTypeForName(safeName))
+            put(
+                MediaStore.Downloads.RELATIVE_PATH,
+                "${Environment.DIRECTORY_DOWNLOADS}/Quirewise",
+            )
+            put(MediaStore.Downloads.IS_PENDING, 1)
         }
+        val itemUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+            ?: throw IllegalStateException("MediaStore refused Downloads entry.")
+        try {
+            val descriptor = resolver.openFileDescriptor(itemUri, "w")
+                ?: throw IllegalStateException("Unable to write to Downloads stream.")
+            ParcelFileDescriptor.AutoCloseOutputStream(descriptor).use { out ->
+                source.inputStream().use { input -> input.copyTo(out) }
+                out.fd.sync()
+            }
+            val finished = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
+            if (resolver.update(itemUri, finished, null, null) != 1) {
+                throw IllegalStateException("Unable to publish the saved output.")
+            }
+        } catch (t: Throwable) {
+            resolver.delete(itemUri, null, null)
+            throw t
+        }
+        val savedName = runCatching { queryDisplayName(itemUri) }.getOrNull()
+        return if (savedName == null) itemUri.toString() else "Downloads/Quirewise/$savedName"
     }
 
     private fun getOrCreateKey(): SecretKey {

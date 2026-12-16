@@ -1,12 +1,15 @@
-# Quirewise Android - Google Play Store Readiness Checklist
+# Quirewise Android release readiness
 
-| Policy / Requirement | Implemented Control | Verification Status |
-| --- | --- | --- |
-| Target SDK Compliance | `minSdk = 26`, `targetSdk = 36`, `compileSdk = 36`, `versionCode = 1`, `versionName = 0.1.0` | **VERIFIED** via `aapt2 dump badging app-release.apk` |
-| 16 KB ELF Page Alignment | Rust `arm64-v8a` & `x86_64` built with `-C link-arg=-Wl,-z,max-page-size=16384`; `useLegacyPackaging = false`; `extractNativeLibs="false"` | **VERIFIED** via `llvm-readelf -l` on all 12 `.so` files inside `app-release.apk` (`0x4000` / `0x10000`) and live on `Pixel_10` (`PAGE_SIZE = 16384`) |
-| Minimal Permissions | Manifest declares `USE_BIOMETRIC` (+ AndroidX `USE_FINGERPRINT` & `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`); `INTERNET`, `AD_ID`, and legacy/all-files storage excluded | **VERIFIED** via `aapt2 dump permissions app-release.apk` |
-| Dynamic Code Execution Ban | Zero downloaded `.so`/`.dex`/`.jar`; all executable code bundled inside `app-release.apk` / `app-release.aab` | **VERIFIED** via ZIP inspection (12 static `.so` libs only) |
-| Scoped Storage & SAF | Uses `ACTION_OPEN_DOCUMENT`, `ACTION_CREATE_DOCUMENT`, `MediaStore.Downloads` (`Downloads/Quirewise/`), and `FileProvider` | **VERIFIED** on emulator (SAF picks + non-destructive Downloads writes) |
-| Zero Telemetry / Offline-First | Zero analytics SDKs; offline `WebView` blocks network/JS/file URLs; `INTERNET` permission removed from manifest | **VERIFIED** via manifest audit and offline `HTML to PDF` test |
-| Architecture Splits & Packaging | Only 64-bit `arm64-v8a` and `x86_64` native slices included (`armeabi-v7a` and `x86` filtered in Gradle); R8 code shrinking and resource shrinking enabled | **VERIFIED** (`app-release.apk` `85.6 MB`, `app-release.aab` `55.0 MB`) |
-| Play App Signing & Store Assets | Local Release build currently builds without committed production upload keystore; store screenshots, Data Safety form, privacy URL, and release signing keystore required prior to console upload | **ACTION REQUIRED BEFORE SUBMISSION** |
+Current candidate is Quirewise 1.3.0, version code 15. The [submission kit](play-store/README.md) contains the listing, artwork, privacy policy and review materials.
+
+| Check | Evidence |
+| --- | --- |
+| Signed AAB | Release certificate verified. The artifact includes its R8 mapping and available native debug symbols. |
+| Distribution target | ARM64 and x86-64, target API 36 and minimum API 26. Bundletool generated Android 8 ARM64 splits. |
+| 16 KB support | The bundle requests 16 KB APK alignment. ELF load segments in both native architectures passed alignment checks. The Android API 37 x86-64 emulator reported a 16 KB page size. |
+| Offline OCR and Viewer | Bundletool-installed version code 15 on Android API 37 x86-64 processed and saved a searchable scan with Wi-Fi and mobile data off. Text extraction recovered the expected phrase. The same large scan rendered in Viewer after the worker transport fix. |
+| Permissions and privacy | Release manifest excludes Internet, broad or legacy storage access and advertising ID. The in-app Android policy matches the linked public revision. |
+| Legacy export | Android 8 and 9 use Save As. The widget regression test covers the legacy save flow. Runtime verification at the minimum Android version remains pending. |
+| Remaining release checks | Public support email, publisher declarations, physical ARM64 and large-screen validation, Play-signed installation and the account's required test track. |
+
+The [release plan](PLAY_STORE_RELEASE_PLAN.md) describes the builder and acceptance checks.

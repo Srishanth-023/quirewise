@@ -1007,6 +1007,7 @@ class StagedOutputsSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final controller = ref.read(appControllerProvider.notifier);
     final platform = ref.read(platformProvider);
+    final directDownloads = ref.watch(appControllerProvider.select((state) => state.directDownloads));
     final c = context.inkColors;
     final theme = Theme.of(context);
 
@@ -1061,20 +1062,21 @@ class StagedOutputsSection extends ConsumerWidget {
                       spacing: 8,
                       runSpacing: 8,
                       children: [
-                        FilledButton.icon(
-                          onPressed: () async {
-                            final dest = await controller.saveOutputToDownloads(job.id, out);
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text('Saved to $dest')),
-                              );
-                            }
-                          },
-                          icon: const Icon(Icons.download_outlined, size: 18),
-                          label: Text(
-                            out.savedDestination == null ? 'Save to Downloads' : 'Saved',
+                        if (directDownloads)
+                          FilledButton.icon(
+                            onPressed: () async {
+                              final dest = await controller.saveOutputToDownloads(job.id, out);
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(content: Text('Saved to $dest')),
+                                );
+                              }
+                            },
+                            icon: const Icon(Icons.download_outlined, size: 18),
+                            label: Text(
+                              out.savedDestination == null ? 'Save to Downloads' : 'Saved',
+                            ),
                           ),
-                        ),
                         OutlinedButton.icon(
                           onPressed: () async {
                             final uri = await controller.saveOutputWithPicker(job.id, out);

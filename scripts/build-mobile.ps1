@@ -292,11 +292,9 @@ try {
         if ($Format -eq 'SplitApks') {
             Invoke-CheckedCommand -FilePath 'flutter' -Arguments @('build', 'apk', $modeFlag, '--target-platform', 'android-x64') -WorkingDirectory $mobileDir -LogPath $logPath -FailureMessage 'x86_64 APK build failed'
             $x64Src = Join-Path $apkOutBase "app-$outSlug.apk"
-            if (Test-Path -LiteralPath $x64Src -PathType Leaf) {
-                $x64Dst = Join-Path $apkStageDir "Quirewise-Mobile-$selectedVersion-android-x86_64.apk"
-                Copy-Item -LiteralPath $x64Src -Destination $x64Dst -Force
-                $collectedArtifacts += $x64Dst
-            }
+            $x64Dst = Join-Path $apkStageDir "Quirewise-Mobile-$selectedVersion-android-x86_64.apk"
+            Copy-Item -LiteralPath $x64Src -Destination $x64Dst -Force
+            $collectedArtifacts += $x64Dst
         }
         Write-StageProgress -Step 6 -Total $totalSteps -Label 'Building Android APK' -State DONE -LogPath $logPath
     } else {
@@ -346,8 +344,11 @@ try {
                 & $zipalign -c -P 16 4 $art
                 if ($LASTEXITCODE -ne 0) { throw "APK '$art' failed 16 KB ZIP alignment verification." }
                 $badging = (& $aapt2 dump badging $art | Out-String)
-                if ($badging -notmatch "versionCode='$nextVersionCode'" -or $badging -notmatch "versionName='$selectedVersion'") {
+                if ($LASTEXITCODE -ne 0 -or $badging -notmatch "versionCode='$nextVersionCode'" -or $badging -notmatch "versionName='$selectedVersion'") {
                     throw "APK '$art' badging version mismatch (expected $selectedVersion+$nextVersionCode)."
+                }
+                if ($badging -notmatch "(?m)^(?:min)?sdkVersion:'26'\r?$") {
+                    throw "APK '$art' must support Android 8 (API 26)."
                 }
                 $perms = (& $aapt2 dump permissions $art | Out-String)
                 foreach ($forbidden in @('android.permission.INTERNET', 'com.google.android.gms.permission.AD_ID', 'android.permission.READ_EXTERNAL_STORAGE', 'android.permission.WRITE_EXTERNAL_STORAGE', 'android.permission.MANAGE_EXTERNAL_STORAGE')) {
@@ -358,6 +359,12 @@ try {
 
                 $zip = [System.IO.Compression.ZipFile]::OpenRead($art)
                 try {
+                    $requiredAbis = switch -Regex ([IO.Path]::GetFileName($art)) {
+                        '-arm64(?:-legacy-upgrade)?\.apk$' { 'arm64-v8a' }
+                        '-x86_64(?:-legacy-upgrade)?\.apk$' { 'x86_64' }
+                        default { 'arm64-v8a'; 'x86_64' }
+                    }
+                    Assert-AndroidOfflineOcr -Zip $zip -Abis @($requiredAbis)
                     $soEntries = @($zip.Entries | Where-Object { $_.FullName.EndsWith('.so') })
                     if ($soEntries.Count -eq 0) { throw "APK '$art' contains zero native libraries." }
                     foreach ($e in $soEntries) {
@@ -384,6 +391,7 @@ try {
             } elseif ($art.EndsWith('.aab')) {
                 $zip = [System.IO.Compression.ZipFile]::OpenRead($art)
                 try {
+                    Assert-AndroidOfflineOcr -Zip $zip -Abis @('arm64-v8a', 'x86_64') -Prefix 'base/'
                     $soEntries = @($zip.Entries | Where-Object { $_.FullName.EndsWith('.so') })
                     if ($soEntries.Count -eq 0) { throw "AAB '$art' contains zero native libraries." }
                     foreach ($e in $soEntries) {

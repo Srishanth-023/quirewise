@@ -1,0 +1,1 @@
+Quirewise for Android brings offline PDF tools to your phone. Merge, split, compress and scan documents. Make scans searchable with on-device OCR or export recognized text. Open files using Android’s file picker and choose where to save your results.

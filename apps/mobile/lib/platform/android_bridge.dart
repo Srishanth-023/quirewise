@@ -23,6 +23,7 @@ class MobileBootstrapInfo {
     required this.filesDir,
     required this.cacheDir,
     required this.nativeLibDir,
+    required this.directDownloads,
   });
 
   final String? version;
@@ -32,6 +33,7 @@ class MobileBootstrapInfo {
   final String filesDir;
   final String cacheDir;
   final String nativeLibDir;
+  final bool directDownloads;
 }
 
 class ToolValidationResult {
@@ -157,6 +159,7 @@ class AndroidBridge implements QuirewisePlatform {
       filesDir: filesDir,
       cacheDir: cacheDir,
       nativeLibDir: nativeLibDir,
+      directDownloads: rawPaths['directDownloads'] == true,
     );
   }
 

@@ -42,7 +42,8 @@ class AppState {
   String get namingPattern =>
       (settings['naming_pattern'] as String?) ?? '{filename} ({tool})';
 
-  bool get autoDownload => settings['auto_download'] as bool? ?? false;
+  bool get directDownloads => bootstrap?.directDownloads ?? false;
+  bool get autoDownload => directDownloads && settings['auto_download'] == true;
 
   bool get rememberRecents => settings['remember_recent_files'] as bool? ?? true;
 

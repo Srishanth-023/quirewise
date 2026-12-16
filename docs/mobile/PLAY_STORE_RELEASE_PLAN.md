@@ -24,6 +24,8 @@ From the repository root, point `JAVA_HOME` to a JDK with `jarsigner`. Configure
 
 The builder allocates an Android version code from local release history and writes a signed AAB, its checksum, and build metadata under `releases/mobile/`. The Play Store mode validates the bundle with pinned bundletool, checks its identity and target SDK, and verifies the manifest, signature, 64-bit libraries, and 16 KB alignment. Check that the selected version code is higher than any build already distributed under this package. [Target API policy](https://support.google.com/googleplay/android-developer/answer/11926878) and [16 KB compatibility](https://developer.android.com/guide/practices/page-sizes).
 
+The builder checks that the package includes the offline OCR models and a native OCR pipeline for each supported ABI. The APK and Play bundle checks also verify that the declared minimum Android version stays at API 26.
+
 Keep the established package identity and preserve the app signing certificate if existing release-signed APK installations must receive Play updates. The AAB signer is the upload certificate. Check its relationship to the app signing certificate before distribution. [Play App Signing](https://developer.android.com/studio/publish/app-signing).
 
 ## 4. Test the artifact people will receive
@@ -41,4 +43,4 @@ Treat repeatable crashes, failed document exports, lost files, broken accessibil
 | Offline smoke test | Installed the x86-64 splits on a fresh Android API 37 emulator with 16 KB pages. Opened the privacy policy, ran OCR on an image-only PDF, saved the result, verified its recognized text, and reopened it in the app. |
 | Remaining device checks | Physical ARM64, tablet layouts, TalkBack, and runtime testing on the minimum Android version. |
 
-This plan leaves account, listing, testing-track and submission work outside the current implementation.
+The [submission kit](play-store/README.md) provides listing copy, graphics and publisher worksheets for version code 15. Account setup, Play-signed testing and submission take place in Play Console.

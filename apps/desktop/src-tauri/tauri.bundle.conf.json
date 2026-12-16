@@ -4,6 +4,7 @@
     "externalBin": ["staging/quirewise-worker"],
     "resources": {
       "staging/native/": "native/",
+      "staging/vcruntime140.dll": "vcruntime140.dll",
       "staging/Release Notes.md": "Release Notes.md"
     }
   }
