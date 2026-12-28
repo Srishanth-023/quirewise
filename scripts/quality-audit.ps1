@@ -11,6 +11,7 @@ param(
     [ValidateSet('All', 'Rust', 'Desktop', 'Android', 'ReleaseScripts', 'Contracts')]
     [string]$Mode = 'All',
     [switch]$IncludePerf,
+    [switch]$KeepDebugCache,
     [string]$JsonOut
 )
 
@@ -120,4 +121,8 @@ $results | Format-Table -AutoSize
 if ($JsonOut) {
     $results | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $JsonOut -Encoding UTF8
     Write-Host "Machine-readable results written to: $JsonOut"
+}
+
+if (-not $KeepDebugCache -and ($Mode -in @('All', 'Rust', 'Contracts'))) {
+    & (Join-Path $root 'scripts/checks/clean-debug.ps1')
 }

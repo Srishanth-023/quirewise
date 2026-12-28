@@ -427,6 +427,12 @@ catch {
     exit 1
 }
 finally {
+    if ($Configuration -eq 'Release') {
+        $cleanScript = Join-Path $root 'scripts/checks/clean-debug.ps1'
+        if (Test-Path -LiteralPath $cleanScript -PathType Leaf) {
+            & $cleanScript
+        }
+    }
     if ($SigningPfx) {
         if ($null -eq $prevPfx) { Remove-Item Env:QW_SIGN_PFX -ErrorAction SilentlyContinue } else { $env:QW_SIGN_PFX = $prevPfx }
     }
